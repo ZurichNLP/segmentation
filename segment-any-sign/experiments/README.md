@@ -171,13 +171,7 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 
 Bold marks the best within each group; `%` is best nearest **1**. Predictions live in `experiments/predictions/` (dev), kept apart from `benchmark/predictions/` (test) so the two can never be scored together.
 
-A row whose change ends in *mean of 3 seeds* is the mean over the runs of those seeds, named `<run>_s<seed>`. `score.py --mean` prints it under their three rows, from their unrounded values, rounded once:
-
-```bash
-python benchmark/score.py experiments/predictions/06_dgs_like_00_s4{2,3,4}.json --mean
-python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
-python benchmark/score.py experiments/predictions/06_dgs_from_youtube_s4{2,3,4}.json --mean
-```
+A mean row is printed by `score.py --mean` from the prediction files of its seeds.
 
 **Padding is masked at evaluation** ([`masked_model.py`](masked_model.py)): a long clip's last 1024-frame chunk is padded and the padding masked, where it used to end at the final frame instead. The 2026 shipped row is re-scored that way. The `00` and `01` rows are not: their numbers predate `--decode` and used the B-ignoring decoder, so re-scoring them now would change the decoder too. Measured on all 12 models under today's decoder, masking moves their F1, IoU and mF1S by at most 0.002 and `%` by at most 0.004.
 
