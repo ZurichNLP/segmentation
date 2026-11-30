@@ -1,0 +1,48 @@
+# What the page of README.md adds to the README. readme_page.py reads it and writes
+# README.html. A table is named by the heading it is under, a row by the text of its
+# first cell, a column by its header: the group above it when the table has two
+# header rows, then its name. No number is written here: every number on the page
+# is the README's. A cell named under not_comparable or italic is never highlighted as the
+# best of the table. tests/test_readme_page.py fails when a name here is not in the README.
+
+metrics:                      # the direction of a column, read from the last word of its name
+  higher: [F1-ma, F1-mi, IoU, mF1S]
+  near_one: ["%"]
+
+tables:
+  Ablations on the Public DGS Corpus:
+    key_rows:                 # shown first; a button shows every row
+      - 2023 E1s (60/50, 90/90)
+      - 2023 E4s (60/50, 80/80)
+      - 2026 shipped
+      - 00_2026_baseline
+      - 06_dgs_like_00
+      - 02_pretrain_youtube_repro
+      - 02_pretrain_youtube_padding_refactor
+      - 06_dgs_control
+      - 06_dgs_from_youtube
+      - 06_dgs_from_youtube_s42
+      - 07_dgs_from_youtube_bb03_s42
+      - 07_dgs_from_youtube_bb01_s42
+      - 07_dgs_from_youtube_bb001_s42
+      - 07_dgs_from_youtube_lr3e-4_s42
+    not_comparable:           # italics and an asterisk, never highlighted, a footnote under the table
+      rows:
+        - 2023 E1s (60/50, 90/90)
+        - 2023 E4s (60/50, 80/80)
+        - 2023 E1s (50/50, 50/50)
+        - 2023 E4s (50/50, 50/50)
+      columns: [Sign F1-ma, Sign F1-mi, Phrase F1-ma, Phrase F1-mi]
+      why: frame F1 at the frame rate of the 2023 pipeline, not that of the other rows
+      footnote: >-
+        Frame F1 of the 2023 rows is computed at the frame rate of the TFDS build that the
+        2023 pipeline reads, not at that of the other rows, and is not comparable with them.
+        These cells are never highlighted.
+    italic:                   # italics, with the reason on hover
+      rows:
+        - 02_pretrain_youtube_repro
+        - 02_pretrain_youtube_padding_refactor
+      columns: [Sign F1-ma, Sign F1-mi, Sign IoU, Sign %, Sign mF1S]
+      why: the sign head of this checkpoint was never trained
+  Runs:
+    frozen_columns: 2         # the first two columns stay in view when the table scrolls

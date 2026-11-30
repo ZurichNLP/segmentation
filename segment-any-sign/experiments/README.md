@@ -2,6 +2,8 @@
 
 Training and finetuning. [`../benchmark/`](../benchmark/) stays inference-only on published checkpoints; anything with a training loop lives here.
 
+`python experiments/readme_page.py` writes `experiments/README.html`: this file as one page, with its tables laid out for reading. The page is not committed; [`readme_page.py`](readme_page.py) says how it is made.
+
 ## Basic model
 
 ```mermaid
