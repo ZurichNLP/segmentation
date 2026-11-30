@@ -27,6 +27,11 @@ decoder. Frame F1 is the same either way: it never reads segments.
 refused: `predict_dgs_2023.py` decodes its segments from the probabilities with
 thresholds and stores only the argmax as labels, so decoding those labels would
 score another model than the one the file is the row of.
+
+`--mean` adds the mean of the files as one more row, from their unrounded values,
+rounded once: the row of an experiment run with several seeds.
+
+    python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
 """
 
 from __future__ import annotations
@@ -157,6 +162,18 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     }
 
 
+def mean_row(rows: list[dict]) -> dict:
+    """The mean of scored files as one more row: the row of an experiment run with several seeds.
+
+    Each value is the mean of the files' unrounded values, so the table rounds it
+    once; the mean of the rounded rows can differ in the last digit.
+    """
+    levels = {level: None if rows[0]["levels"][level] is None
+              else {m: float(np.mean([row["levels"][level][m] for row in rows])) for m in COLUMNS}
+              for level in LEVELS}
+    return {**rows[0], "model": f"mean of {len(rows)}", "thresholds": {}, "levels": levels}
+
+
 def model_label(row: dict) -> str:
     """Model name carrying its decoding thresholds, e.g. `2023 E4s (60/50, 80/80)`.
 
@@ -231,12 +248,18 @@ def main() -> None:
                              "segments. '2023' and 'upstream' are the earlier "
                              "names of b-honouring and b-ignoring. A file with "
                              "thresholds, as the 2023 models have, is refused")
+    parser.add_argument("--mean", action="store_true",
+                        help="also print the mean of the files: one row of their "
+                             "unrounded values, rounded once. The row of an "
+                             "experiment run with several seeds")
     parser.add_argument("--out", type=Path, default=None, help="write results as JSON")
     args = parser.parse_args()
 
     decoder = get_decoder(args.decode) if args.decode else None
     rows = [score_file(path, annotated_only=not args.all_clips, decoder=decoder)
             for path in args.predictions]
+    if args.mean:
+        rows.append(mean_row(rows))
     print(format_table(rows))
 
     if args.per_clip:

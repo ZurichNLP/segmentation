@@ -32,6 +32,8 @@ python benchmark/score.py benchmark/predictions/*.json
 
 `score.py` scores the segments stored in a prediction file. With `--decode <name>` it scores the stored frame labels instead, decoded again with that [decoder](../metrics/README.md#decoders), so one file serves every decoder: `python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept`. The file is not changed, and the row names the decoder. It is for a file of `predict_dgs_2026.py`, whose segments were decoded from its stored labels. A file whose `thresholds` are not empty is refused: `predict_dgs_2023.py` decodes its segments from the probabilities with thresholds and stores only the argmax as labels, so `--decode` must not be pointed at `benchmark/predictions/*.json`.
 
+`--mean` adds one row under the files' rows: the mean of their unrounded values, rounded once. It is the row of an experiment run with several seeds ([`../experiments/`](../experiments/README.md#ablations-on-the-public-dgs-corpus)). Each file is scored as it is without the option.
+
 `redecode.py` changes the decoder that a prediction file is stored with. Its docstring, which `python benchmark/redecode.py --help` prints, says what it does, when to use it and when not.
 
 Clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels.
