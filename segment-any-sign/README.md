@@ -87,8 +87,6 @@ conda env create -f environment-2023.yml
 conda activate sas2023
 ```
 
-A build from `environment-2023.yml` now gets pyarrow 26, which needs NumPy 2, so install pyarrow below 26 into `sas2023`: `pip install "pyarrow<26" "numpy==1.26.4"`.
-
 See [`benchmark/`](benchmark/) for how the two are used together, and [`experiments/`](experiments/) for training runs.
 
 ### Locations
