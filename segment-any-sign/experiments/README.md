@@ -217,7 +217,7 @@ Four runs differing only in `--class-weights`, seed 42, with the defaults since 
 
 `06_dgs_control` trains as `05_dgs_w1-5-1_s42` did, with three seeds. `06_dgs_from_youtube` trains the same way, from the weights of row 11 of [Pretraining on YouTube](#runs) (`--finetune_from`, see [Starting from a checkpoint](#starting-from-a-checkpoint)). Each `07_*` run is `06_dgs_from_youtube_s42` with the one option its change names. `06_dgs_like_00` trains as `04_dgs_like_00_s42` did, with three seeds. It uses the B-ignoring decoder, for the selection of its checkpoint and for scoring, as a model trained without class weights is decoded.
 
-**Starting from the YouTube checkpoint does not improve sign mF1S**: over three seeds, `06_dgs_from_youtube` is below `06_dgs_control` in sign F1 and mF1S, while its number of sign segments is closer to the gold (`%`). Its phrase columns are higher at `best.ckpt`, which is chosen on these same 12 clips, so that difference is not yet a result.
+**Starting from the YouTube checkpoint does not improve sign mF1S**: over three seeds, the difference from `06_dgs_control` is within the spread between seeds, sign F1 is lower in every seed, and the number of sign segments is closer to the gold (`%`). Its phrase columns are higher at `best.ckpt`, which is chosen on these same 12 clips, so that difference is not yet a result.
 
 **A lower learning rate for the backbone is worse, and worse the lower it is**: every `07_*` run is below `06_dgs_from_youtube_s42` in sign and phrase mF1S. One seed each.
 
