@@ -125,6 +125,11 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 | | | Sign | | | | | Phrase | | | | |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | **Run** | **Change** | **F1-ma** | **F1-mi** | **IoU** | **%** | **mF1S** | **F1-ma** | **F1-mi** | **IoU** | **%** | **mF1S** |
+| *— baselines from 2023: original v2023 pipeline, TFDS build at 25 fps, threshold decoding; frame F1 left out of the bold —* | | | | | | | | | | | |
+| 2023 E1s (60/50, 90/90) | thresholds tuned in the 2023 paper | 0.560 | 0.710 | **0.628** | **1.049** | **0.518** | 0.572 | 0.871 | 0.810 | **1.035** | **0.375** |
+| 2023 E4s (60/50, 80/80) | " | 0.558 | 0.713 | 0.618 | 1.059 | 0.497 | 0.574 | 0.874 | 0.809 | 1.260 | 0.354 |
+| 2023 E1s (50/50, 50/50) | thresholds of the 2023 paper without tuning | 0.560 | 0.710 | 0.625 | 1.121 | **0.518** | 0.572 | 0.871 | **0.816** | 1.794 | 0.310 |
+| 2023 E4s (50/50, 50/50) | " | 0.558 | 0.713 | 0.619 | 1.136 | 0.499 | 0.574 | 0.874 | 0.803 | 1.644 | 0.313 |
 | *— baselines —* | | | | | | | | | | | |
 | 2026 shipped | reference | **0.525** | **0.812** | **0.610** | **0.970** | **0.496** | 0.476 | 0.888 | 0.793 | 0.549 | 0.051 |
 | `00_2026_baseline` | all tricks on, batch 32, lr 1e-3 | 0.510 | 0.800 | 0.598 | 1.067 | 0.465 | **0.515** | **0.905** | **0.822** | **0.744** | **0.204** |
@@ -151,6 +156,20 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 Bold marks the best within each group; `%` is best nearest **1**. Predictions live in `experiments/predictions/` (dev), kept apart from `benchmark/predictions/` (test) so the two can never be scored together.
 
 **Padding is masked at evaluation** ([`masked_model.py`](masked_model.py)): a long clip's last 1024-frame chunk is padded and the padding masked, where it used to end at the final frame instead. The 2026 shipped row is re-scored that way. The `00` and `01` rows are not: their numbers predate `--decode` and used the B-ignoring decoder, so re-scoring them now would change the decoder too. Measured on all 12 models under today's decoder, masking moves their F1, IoU and mF1S by at most 0.002 and `%` by at most 0.004.
+
+### Baselines from 2023
+
+E1s and E4s of Moryossef & Jiang (2023), not runs of ours. They are run on validation with the original v2023 pipeline, as [`../benchmark/`](../benchmark/README.md) runs them on test, and scored by `score.py` like every row. A row names its thresholds as `(sign b/o, phrase b/o)`: those tuned in the 2023 paper, or its 50/50 without tuning. That pipeline reads the TFDS build at 25 fps, so the frame F1 of these rows is computed at 25 fps, against 50 fps in every other row. It is not comparable with them and is left out of the bold. At 25 fps their IoU, `%` and mF1S also depend on the rule that turns the gold times into frames, so small differences from the rows at 50 fps are not findings.
+
+The environment was `sas2023`, built from [`../environment-2023.yml`](../environment-2023.yml). A build from that file now gets pyarrow 26, which needs NumPy 2, so pyarrow 25.0.1 was installed into it. The predictions ran on commit `3f7707e`, from `segment-any-sign/`:
+
+```bash
+pip install "pyarrow<26" "numpy==1.26.4"     # in sas2023, after conda env create -f environment-2023.yml
+python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 60 --sign-o 50 --phrase-b 90 --phrase-o 90 --out experiments/predictions/2023_E1s_tuned.json
+python benchmark/predict_dgs_2023.py --split validation --model model_E4s-1.pth --sign-b 60 --sign-o 50 --phrase-b 80 --phrase-o 80 --out experiments/predictions/2023_E4s_tuned.json
+python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 50 --sign-o 50 --phrase-b 50 --phrase-o 50 --out experiments/predictions/2023_E1s_5050.json
+python benchmark/predict_dgs_2023.py --split validation --model model_E4s-1.pth --sign-b 50 --sign-o 50 --phrase-b 50 --phrase-o 50 --out experiments/predictions/2023_E4s_5050.json
+```
 
 ### Baselines
 
