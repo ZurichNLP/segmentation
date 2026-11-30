@@ -178,14 +178,7 @@ E1s and E4s of Moryossef & Jiang (2023), not runs of ours. They are run on valid
 
 **The tuned 2023 models are ahead of `06_dgs_control` in every comparable column except sign mF1S, where `06_dgs_control` is ahead.** The v2023 pipeline reads the TFDS build at 25 fps, so the frame F1 of these rows is computed at 25 fps, against 50 fps in every other row. It is not comparable with them and is left out of the bold. At 25 fps their IoU, `%` and mF1S also depend on the rule that turns the gold times into frames, so small differences from the rows at 50 fps are not findings.
 
-The predictions ran in `sas2023`, on commit `3f7707e`, from `segment-any-sign/`:
-
-```bash
-python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 60 --sign-o 50 --phrase-b 90 --phrase-o 90 --out experiments/predictions/2023_E1s_tuned.json
-python benchmark/predict_dgs_2023.py --split validation --model model_E4s-1.pth --sign-b 60 --sign-o 50 --phrase-b 80 --phrase-o 80 --out experiments/predictions/2023_E4s_tuned.json
-python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 50 --sign-o 50 --phrase-b 50 --phrase-o 50 --out experiments/predictions/2023_E1s_5050.json
-python benchmark/predict_dgs_2023.py --split validation --model model_E4s-1.pth --sign-b 50 --sign-o 50 --phrase-b 50 --phrase-o 50 --out experiments/predictions/2023_E4s_5050.json
-```
+The four files were written by `benchmark/predict_dgs_2023.py` in `sas2023`, on commit `3f7707e`; each records its model, split and thresholds, and the commands are in the description of pull request #26.
 
 ### Baselines
 
