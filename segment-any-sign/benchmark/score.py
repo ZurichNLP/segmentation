@@ -29,7 +29,10 @@ thresholds and stores only the argmax as labels, so decoding those labels would
 score another model than the one the file is the row of.
 
 `--mean` adds the mean of the files as one more row, from their unrounded values,
-rounded once: the row of an experiment run with several seeds.
+rounded once: the row of an experiment run with several seeds, labelled with the
+run's name, for example `06_dgs_control (mean of 3)`. It stops with an error unless
+the files are seeds of one run: the same model name once `_s<seed>` is removed, and
+the same dataset, split, thresholds and decoder.
 
     python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
 """
@@ -38,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -52,6 +56,7 @@ from metrics import (aggregate, decoder_names, evaluate_level,  # noqa: E402
 
 LEVELS = ("sign", "phrase")
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
+SEED = re.compile(r"_s(\d+)$")  # the seed at the end of a model name
 
 
 def unrle(runs) -> np.ndarray:
@@ -153,6 +158,7 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     return {
         "model": payload.get("model", path.stem),
         "decode": decoder.name if decoder is not None else None,
+        "stored_decode": payload.get("decode"),  # the decoder the file names
         "dataset": payload.get("dataset", "?"),
         "split": payload.get("split", "?"),
         "thresholds": payload.get("thresholds", {}),
@@ -163,15 +169,28 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
 
 
 def mean_row(rows: list[dict]) -> dict:
-    """The mean of scored files as one more row: the row of an experiment run with several seeds.
+    """The mean of scored files as one more row: the row of a run with several seeds.
 
-    Each value is the mean of the files' unrounded values, so the table rounds it
-    once; the mean of the rounded rows can differ in the last digit.
+    The files must be seeds of one run: the same model name once `_s<seed>` is
+    removed, and the same dataset, split, thresholds and decoder (`--decode`, or else
+    the one the file names); otherwise it stops with an error. Each value is the mean
+    of the files' unrounded values, so the table rounds it once; the mean of the
+    rounded rows can differ in the last digit.
     """
+    def run(row):
+        decoder = row["decode"] or row["stored_decode"]
+        return (SEED.sub("", row["model"]), row["dataset"], row["split"],
+                json.dumps(row["thresholds"], sort_keys=True),
+                get_decoder(decoder).name if decoder else None)
+    runs = {run(row) for row in rows}
+    if len(runs) > 1:
+        raise SystemExit("--mean takes the files of one run with several seeds: the same model "
+                         "name once _s<seed> is removed, and the same dataset, split, thresholds "
+                         "and decoder. These files are of " + "; ".join(sorted(map(str, runs))))
     levels = {level: None if rows[0]["levels"][level] is None
               else {m: float(np.mean([row["levels"][level][m] for row in rows])) for m in COLUMNS}
               for level in LEVELS}
-    return {**rows[0], "model": f"mean of {len(rows)}", "thresholds": {}, "levels": levels}
+    return {**rows[0], "model": f"{runs.pop()[0]} (mean of {len(rows)})", "levels": levels}
 
 
 def model_label(row: dict) -> str:
