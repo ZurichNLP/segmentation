@@ -1,0 +1,80 @@
+# The rows of experiments/summary.html, which summary_page.py writes: a summary of the
+# DGS validation rows, scored by benchmark/score.py from the prediction files in
+# experiments/predictions/. No score is written here. A row names its prediction file,
+# or the files of its seeds, whose mean it shows. To add, remove or replace a row, edit
+# this file and run python experiments/summary_page.py. Cells are named by the name of
+# their row and the header of their column: Sign or Phrase, then the metric.
+
+groups:
+  - label: baselines from 2023, original v2023 pipeline, TFDS build at 25 fps, threshold decoding
+    rows:
+      - name: 2023 E1s (60/50, 90/90)
+        files: [2023_E1s_tuned.json]
+        change: thresholds tuned in the 2023 paper
+      - name: 2023 E4s (60/50, 80/80)
+        files: [2023_E4s_tuned.json]
+        change: thresholds tuned in the 2023 paper
+  - label: baselines
+    rows:
+      - name: 2026 shipped
+        files: [2026_shipped.json]
+        change: reference
+      - name: 00_2026_baseline
+        files: [00_2026_baseline.json]
+        change: all tricks on, batch 32, lr 1e-3
+  - label: recipe of 00_2026_baseline, no class weights, B-ignoring decoder
+    rows:
+      - name: 06_dgs_like_00
+        files: [06_dgs_like_00_s42.json, 06_dgs_like_00_s43.json, 06_dgs_like_00_s44.json]
+        change: recipe of 00_2026_baseline
+  - label: YouTube pretraining, no training on DGS, B-honouring decoder
+    rows:
+      - name: 02_pretrain_youtube_repro
+        files: [02_pretrain_youtube_repro.json]
+        change: row 11 of the YouTube table, the start of every finetuning run
+      - name: 02_pretrain_youtube_padding_refactor
+        files: [02_pretrain_youtube_padding_refactor.json]
+        change: row 10 of the YouTube table, its best row on DGS phrase mF1S
+  - label: from scratch and from YouTube row 11, weights 1,5,1, B-honouring decoder
+    rows:
+      - name: 06_dgs_control
+        files: [06_dgs_control_s42.json, 06_dgs_control_s43.json, 06_dgs_control_s44.json]
+        change: from scratch, as 05_dgs_w1-5-1_s42
+      - name: 06_dgs_from_youtube
+        files: [06_dgs_from_youtube_s42.json, 06_dgs_from_youtube_s43.json, 06_dgs_from_youtube_s44.json]
+        change: as above, --finetune_from YouTube row 11
+  - label: learning rate when finetuning from YouTube row 11, seed 42, B-honouring decoder
+    rows:
+      - name: 06_dgs_from_youtube_s42
+        files: [06_dgs_from_youtube_s42.json]
+        change: "reference: lr 1e-3, backbone lr x1"
+      - name: 07_dgs_from_youtube_bb03_s42
+        files: [07_dgs_from_youtube_bb03_s42.json]
+        change: backbone lr x0.3 (--lr_scale_backbone 0.3)
+      - name: 07_dgs_from_youtube_bb01_s42
+        files: [07_dgs_from_youtube_bb01_s42.json]
+        change: backbone lr x0.1
+      - name: 07_dgs_from_youtube_bb001_s42
+        files: [07_dgs_from_youtube_bb001_s42.json]
+        change: backbone lr x0.01
+      - name: 07_dgs_from_youtube_lr3e-4_s42
+        files: [07_dgs_from_youtube_lr3e-4_s42.json]
+        change: lr 3e-4 for every part, backbone lr x1
+
+not_comparable:               # an asterisk, never highlighted, the footnote under the table
+  rows:
+    - 2023 E1s (60/50, 90/90)
+    - 2023 E4s (60/50, 80/80)
+  columns: [Sign F1-ma, Sign F1-mi, Phrase F1-ma, Phrase F1-mi]
+  why: frame F1 at 25 fps, the frame rate of the 2023 pipeline; the other rows are at 50 fps
+  footnote: >-
+    Frame F1 of the 2023 rows is computed at 25 fps, the frame rate of the TFDS build that the
+    2023 pipeline reads, and that of every other row at 50 fps, so it is not comparable with
+    them. These cells are never highlighted.
+
+italic:                       # in italics, never highlighted, the reason on hover
+  rows:
+    - 02_pretrain_youtube_repro
+    - 02_pretrain_youtube_padding_refactor
+  columns: [Sign F1-ma, Sign F1-mi, Sign IoU, Sign %, Sign mF1S]
+  why: the sign head of this checkpoint was never trained

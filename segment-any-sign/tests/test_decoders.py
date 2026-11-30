@@ -317,10 +317,16 @@ def test_committed_prediction_file_is_reproduced_by_the_decoder_that_made_it(pat
 
     `decode` is that name. A file without it was written before 2026-09-09, when
     upstream's function was the only decoder, so it stands for `upstream`.
+    A file of `predict_dgs_2023.py` has `thresholds`: its segments come from
+    probabilities it does not store, so it must name no decoder, and its labels
+    are not decoded again (`score.py --decode` refuses it for the same reason).
     """
     from benchmark.score import unrle
 
     payload = json.loads(path.read_text())
+    if payload.get("thresholds"):
+        assert "decode" not in payload, f"{path.name} has thresholds and names a decoder"
+        return
     decoder = get_decoder(payload.get("decode", "upstream"))
     for clip in payload["clips"]:
         for level, stored in clip["pred"].items():

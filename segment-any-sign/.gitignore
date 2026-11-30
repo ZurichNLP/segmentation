@@ -1,5 +1,8 @@
 # Rendered reports (reports/*.html) are tracked; everything else generated is not.
 
+# The summary page of experiments/, written by experiments/summary_page.py.
+experiments/summary.html
+
 # benchmark predictions: a few MB each and regenerated in under a minute by
 # benchmark/predict_*.py. The committed record is the table in benchmark/README.md.
 benchmark/predictions/*.json

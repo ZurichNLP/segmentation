@@ -28,6 +28,8 @@ dependencies:
       # scores, so this is pinned rather than floated.
       - pose-format==0.3.2
       - numpy<2
+      # tensorflow-datasets pulls in pyarrow, whose release 26 needs NumPy 2
+      - pyarrow<26
       - pympi-ling
       # reading the DGS TFDS build. sign-language-datasets is required because
       # the build stores poses with a custom PoseFeature connector that TFDS
