@@ -49,31 +49,36 @@ thead th.frozen{background:var(--head);z-index:2}
 {{table}}
 <script>
 {
-  // One button: the highest value of each column over the whole table (% nearest 1),
-  // or the bold set per group by summary_page.py. Marked cells are never highlighted.
+  // The one rule for a highlight: the highest value of each column, % nearest 1, among
+  // some rows, leaving out the cells summary_page.yaml marks. The button applies it to
+  // the whole table or to each group (data-group); a group of one row has none.
   const table = document.querySelector('table');
   const dirs = [...table.querySelectorAll('col')].map(c => c.dataset.dir);
   const cells = [];
-  for (const r of table.tBodies[0].rows) {
-    if (r.classList.contains('group')) continue;
+  for (const r of table.querySelectorAll('tr[data-group]')) {
     for (const c of r.cells) {
       const dir = dirs[c.cellIndex];
       if (!dir || c.classList.contains('unranked')) continue;
       const v = parseFloat(c.textContent);
-      cells.push({c, k: c.cellIndex, score: dir === 'one' ? -Math.abs(v - 1) : v,
-                  group: c.innerHTML, bare: c.innerHTML.replace(/<\/?strong>/g, '')});
+      cells.push({c, k: c.cellIndex, group: r.dataset.group, html: c.innerHTML,
+                  score: dir === 'one' ? -Math.abs(v - 1) : v});
     }
   }
-  const top = {};
-  for (const x of cells) top[x.k] = Math.max(top[x.k] ?? -Infinity, x.score);
+  const highest = some => {
+    const top = {};
+    for (const x of some) top[x.k] = Math.max(top[x.k] ?? -Infinity, x.score);
+    return some.filter(x => Math.abs(x.score - top[x.k]) < 1e-9);
+  };
+  const groups = new Map();
+  for (const x of cells) groups.set(x.group, [...(groups.get(x.group) ?? []), x]);
+  const rowsIn = group => new Set(group.map(x => x.c.parentElement)).size;
   const button = document.querySelector('.toggle-bar button');
   const note = document.querySelector('.toggle-bar span');
   let whole = true;
   const render = () => {
-    for (const x of cells) {
-      x.c.innerHTML = !whole ? x.group
-        : Math.abs(x.score - top[x.k]) < 1e-9 ? '<strong>' + x.bare + '</strong>' : x.bare;
-    }
+    const marked = new Set(whole ? highest(cells)
+      : [...groups.values()].filter(g => rowsIn(g) > 1).flatMap(highest));
+    for (const x of cells) x.c.innerHTML = marked.has(x) ? '<strong>' + x.html + '</strong>' : x.html;
     button.textContent = whole ? 'Highlight: whole table' : 'Highlight: each group';
     button.setAttribute('aria-pressed', String(whole));
     note.textContent = whole
