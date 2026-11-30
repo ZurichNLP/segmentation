@@ -31,7 +31,7 @@ score another model than the one the file is the row of.
 `--mean` adds the mean of the files as one more row, from their unrounded values,
 rounded once: the row of an experiment run with several seeds, labelled with the
 run's name, for example `06_dgs_control (mean of 3)`. It stops with an error unless
-the files are seeds of one run: each model name ends in a different `_s<seed>`, and
+the files, two or more, are seeds of one run: each model name ends in a different `_s<seed>`, and
 the name without it, the dataset, split, thresholds and decoder are the same.
 
     python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
@@ -173,12 +173,12 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
 def mean_row(rows: list[dict]) -> dict:
     """The mean of scored files as one more row: the row of a run with several seeds.
 
-    The files must be seeds of one run: each model name ends in `_s<seed>`, with a
-    different seed in each file, and the name without it, the dataset, split,
-    thresholds and decoder (`--decode`, or else the one the file names) are the same;
-    otherwise it stops with an error. Each value is the mean
-    of the files' unrounded values, so the table rounds it once; the mean of the
-    rounded rows can differ in the last digit.
+    The files must be seeds of one run, two or more: each model name ends in
+    `_s<seed>`, with a different seed in each file, and the name without it, the
+    dataset, split, thresholds and decoder (`--decode`, or else the one the file
+    names) are the same; otherwise it stops with an error. Each value is the mean of
+    the files' unrounded values, so the table rounds it once; the mean of the rounded
+    rows can differ in the last digit.
     """
     def run(row):
         decoder = row["decode"] or row["stored_decode"]
@@ -187,7 +187,7 @@ def mean_row(rows: list[dict]) -> dict:
                 get_decoder(decoder).name if decoder else None)
     runs = {run(row) for row in rows}
     seeds = [SEED.search(row["model"]) for row in rows]
-    if len(runs) > 1 or not all(seeds) or len({seed.group(1) for seed in seeds}) < len(rows):
+    if len(rows) < 2 or len(runs) > 1 or not all(seeds) or len({seed.group(1) for seed in seeds}) < len(rows):
         raise SystemExit("--mean takes the files of one run with several seeds: each model name "
                          "ends in _s<seed>, with a different seed in each file, and the name "
                          "without it, the dataset, split, thresholds and decoder are the same. "
