@@ -2,7 +2,7 @@
 
 Training and finetuning. [`../benchmark/`](../benchmark/) stays inference-only on published checkpoints; anything with a training loop lives here.
 
-`python experiments/readme_page.py` writes `experiments/README.html`: this file as one page, with its tables laid out for reading. The page is not committed; [`readme_page.py`](readme_page.py) says how it is made.
+`python experiments/summary_page.py` writes `experiments/summary.html`, a page with one summary table of the DGS rows, scored from their prediction files; the page is not committed, and [`summary_page.yaml`](summary_page.yaml) lists its rows.
 
 ## Basic model
 

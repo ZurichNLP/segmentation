@@ -30,9 +30,6 @@ dependencies:
   - numpy<2
   # reading the paths file, which holds every location outside the repository
   - pyyaml
-  # writing experiments/README.md as a page (experiments/readme_page.py)
-  - markdown-it-py
-  - mdit-py-plugins
   - pip:
       - pympi-ling
       # segmentation metrics + their tests

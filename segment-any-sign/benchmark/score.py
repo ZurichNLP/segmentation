@@ -56,6 +56,8 @@ from metrics import (aggregate, decoder_names, evaluate_level,  # noqa: E402
 
 LEVELS = ("sign", "phrase")
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
+HEADERS = {"frame_f1": "F1-ma", "frame_f1_micro": "F1-mi", "iou": "IoU",
+           "percentage": "%", "mf1s": "mF1S"}  # the header of each column
 SEED = re.compile(r"_s(\d+)$")  # the seed at the end of a model name
 
 
@@ -220,14 +222,10 @@ def format_table(rows: list[dict]) -> str:
     averagings are named in full — `F1-ma` / `F1-mi` — because "acc" hid that the
     micro figure is the same metric under a different averaging.
     """
-    metrics = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
-    short = {"frame_f1": "F1-ma", "frame_f1_micro": "F1-mi", "iou": "IoU",
-             "percentage": "%", "mf1s": "mF1S"}
-
     labels = [model_label(row) for row in rows]
     name_width = max([len("model")] + [len(label) for label in labels])
 
-    group = " ".join(f"{short[m]:>6}" for m in metrics)
+    group = " ".join(f"{HEADERS[m]:>6}" for m in COLUMNS)
     width = len(group)
     head1 = f"{'model':<{name_width}} {'dataset':<18} {'split':<5} │ " \
             f"{'Sign'.center(width)} │ {'Phrase'.center(width)}"
@@ -241,9 +239,9 @@ def format_table(rows: list[dict]) -> str:
             values = row["levels"].get(level)
             if values is None:
                 # the dataset does not annotate this level: blank, not zero
-                cells.append(" ".join(f"{'—':>6}" for _ in metrics))
+                cells.append(" ".join(f"{'—':>6}" for _ in COLUMNS))
                 continue
-            cells.append(" ".join(f"{values[m]:>6.3f}" for m in metrics))
+            cells.append(" ".join(f"{values[m]:>6.3f}" for m in COLUMNS))
         lines.append(f"{label:<{name_width}} {row['dataset']:<18} "
                      f"{row['split']:<5} │ {cells[0]} │ {cells[1]}")
     lines.append(rule)
