@@ -133,6 +133,8 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 | *— baselines —* | | | | | | | | | | | |
 | 2026 shipped | reference | **0.525** | **0.812** | **0.610** | **0.970** | **0.496** | 0.476 | 0.888 | 0.793 | 0.549 | 0.051 |
 | `00_2026_baseline` | all tricks on, batch 32, lr 1e-3 | 0.510 | 0.800 | 0.598 | 1.067 | 0.465 | **0.515** | **0.905** | **0.822** | **0.744** | **0.204** |
+| *— recipe of `00_2026_baseline`, no class weights, B-ignoring decoder —* | | | | | | | | | | | |
+| `06_dgs_like_00` | recipe of `00_2026_baseline`, mean of 3 seeds: 42, 43, 44 | 0.552 | 0.832 | 0.620 | 1.080 | 0.552 | 0.543 | 0.905 | 0.821 | 1.331 | 0.337 |
 | *— learning-rate sweep —* | | | | | | | | | | | |
 | `01_basic_lr1e-2` | all tricks off, batch 64 | 0.450 | 0.746 | 0.430 | 1.356 | 0.230 | 0.513 | 0.892 | 0.787 | 2.082 | 0.106 |
 | `01_basic_lr3e-3` | " | 0.476 | 0.768 | 0.485 | 1.100 | 0.335 | 0.526 | 0.904 | 0.821 | 0.878 | 0.176 |
@@ -144,6 +146,9 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 | `01_basic_lr1e-5` | " | 0.464 | 0.748 | 0.471 | 1.264 | 0.234 | 0.525 | 0.902 | 0.812 | **0.981** | 0.148 |
 | `01_basic_lr3e-6` | " | 0.063 | 0.076 | 0.346 | 9.619 | 0.065 | 0.197 | 0.436 | 0.036 | 8.351 | 0.000 |
 | `01_basic_lr1e-6` | " | 0.038 | 0.047 | 0.351 | 3.000 | 0.053 | 0.199 | 0.436 | 0.043 | 10.217 | 0.000 |
+| *— YouTube pretraining, no training on DGS, B-honouring decoder; the sign head was never trained, so its sign columns carry no bold —* | | | | | | | | | | | |
+| `02_pretrain_youtube_repro` | YouTube row 11, the start of every finetuning run | 0.251 | 0.369 | 0.225 | 1.740 | 0.038 | **0.311** | 0.563 | 0.573 | **0.969** | 0.237 |
+| `02_pretrain_youtube_padding_refactor` | YouTube row 10, the best YouTube row on DGS phrase mF1S | 0.237 | 0.305 | 0.267 | 0.558 | 0.073 | 0.298 | **0.573** | **0.588** | 0.942 | **0.246** |
 | *— class weights, B-honouring decoder —* | | | | | | | | | | | |
 | `03_dgs_scratch_s42` | defaults since 2026-09-15, inverse class weights | 0.522 | 0.695 | 0.591 | 1.240 | 0.451 | 0.517 | 0.823 | 0.814 | 4.067 | 0.109 |
 | `05_dgs_w1-5-1_s42` | as above, weights 1,5,1 | **0.594** | **0.813** | 0.523 | **0.859** | **0.559** | **0.581** | **0.908** | 0.488 | **0.511** | 0.350 |
@@ -152,8 +157,25 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 | *— recipes of earlier rows, no class weights, B-honouring decoder —* | | | | | | | | | | | |
 | `04_dgs_like_00_s42` | recipe of `00_2026_baseline` | **0.562** | **0.821** | **0.134** | **0.206** | **0.231** | 0.526 | **0.907** | 0.005 | 0.004 | 0.005 |
 | `04_dgs_noweights_nodrop_video_s42` | recipe of `01_basic_lr1e-3` | 0.523 | 0.807 | 0.035 | 0.055 | 0.081 | **0.538** | 0.902 | **0.037** | **0.035** | **0.032** |
+| *— from scratch and from YouTube row 11, weights 1,5,1, B-honouring decoder —* | | | | | | | | | | | |
+| `06_dgs_control` | from scratch, as `05_dgs_w1-5-1_s42`, mean of 3 seeds: 42, 43, 44 | **0.602** | **0.818** | 0.554 | 0.907 | **0.580** | 0.587 | 0.907 | 0.533 | 0.539 | 0.338 |
+| `06_dgs_from_youtube` | as above, `--finetune_from` YouTube row 11, mean of 3 seeds: 42, 43, 44 | 0.582 | 0.794 | **0.562** | **0.992** | 0.554 | **0.590** | **0.909** | **0.639** | **0.654** | **0.378** |
+| *— learning rate when finetuning from YouTube row 11, seed 42, B-honouring decoder —* | | | | | | | | | | | |
+| `06_dgs_from_youtube_s42` | reference: lr 1e-3, backbone lr x1 | **0.577** | **0.791** | **0.554** | **1.003** | **0.548** | **0.591** | 0.910 | **0.718** | **0.717** | **0.397** |
+| `07_dgs_from_youtube_bb03_s42` | backbone lr x0.3 (`--lr_scale_backbone 0.3`) | 0.570 | 0.783 | 0.517 | 0.944 | 0.507 | 0.576 | **0.911** | 0.560 | 0.465 | 0.309 |
+| `07_dgs_from_youtube_bb01_s42` | backbone lr x0.1 | 0.544 | 0.761 | 0.454 | 0.941 | 0.436 | 0.567 | 0.908 | 0.521 | 0.416 | 0.269 |
+| `07_dgs_from_youtube_bb001_s42` | backbone lr x0.01 | 0.517 | 0.741 | 0.381 | 0.748 | 0.357 | 0.541 | 0.906 | 0.394 | 0.250 | 0.158 |
+| `07_dgs_from_youtube_lr3e-4_s42` | lr 3e-4 for every part, backbone lr x1 | 0.567 | 0.778 | 0.525 | 0.961 | 0.496 | 0.580 | **0.911** | 0.554 | 0.464 | 0.305 |
 
 Bold marks the best within each group; `%` is best nearest **1**. Predictions live in `experiments/predictions/` (dev), kept apart from `benchmark/predictions/` (test) so the two can never be scored together.
+
+A row whose change ends in *mean of 3 seeds* is the mean over the runs of those seeds, named `<run>_s<seed>`. `score.py --mean` prints it under their three rows, from their unrounded values, rounded once:
+
+```bash
+python benchmark/score.py experiments/predictions/06_dgs_like_00_s4{2,3,4}.json --mean
+python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
+python benchmark/score.py experiments/predictions/06_dgs_from_youtube_s4{2,3,4}.json --mean
+```
 
 **Padding is masked at evaluation** ([`masked_model.py`](masked_model.py)): a long clip's last 1024-frame chunk is padded and the padding masked, where it used to end at the final frame instead. The 2026 shipped row is re-scored that way. The `00` and `01` rows are not: their numbers predate `--decode` and used the B-ignoring decoder, so re-scoring them now would change the decoder too. Measured on all 12 models under today's decoder, masking moves their F1, IoU and mF1S by at most 0.002 and `%` by at most 0.004.
 
@@ -196,6 +218,14 @@ Four runs differing only in `--class-weights`, seed 42, with the defaults since 
 ### Repeats of earlier rows
 
 `00_2026_baseline` and `01_basic_lr1e-3` trained without class weights and were scored with the B-ignoring decoder. The repeats train with their recipes (`--class-weights none`, `--sampling video`), with our fps augmentation with tempo stretch and no early stopping, and are scored like every run of ours, with the B-honouring decoder. **Without class weights that decoder finds few segments**: sign IoU is 0.134 and 0.035, and phrase mF1S is 0.005 and 0.032. So these rows do not compare with `00` and `01`. One seed each.
+
+### Finetuning from the YouTube checkpoint
+
+`06_dgs_control` trains as `05_dgs_w1-5-1_s42` did, with three seeds. `06_dgs_from_youtube` trains the same way, from the weights of row 11 of [Pretraining on YouTube](#runs) (`--finetune_from`, see [Starting from a checkpoint](#starting-from-a-checkpoint)). Each `07_*` run is `06_dgs_from_youtube_s42` with the one option its change names. `06_dgs_like_00` trains as `04_dgs_like_00_s42` did, with three seeds. It uses the B-ignoring decoder, for the selection of its checkpoint and for scoring, as a model trained without class weights is decoded.
+
+The rows `02_pretrain_youtube_repro` and `02_pretrain_youtube_padding_refactor` are rows 11 and 10 of [Pretraining on YouTube](#runs), not trained on DGS. YouTube trains the phrase head only, so their sign columns measure a sign head that was never trained.
+
+The `06_*` and `07_*` runs trained on commit `3f7707e`, each on one GPU, submitted with `sbatch --wrap` from `segment-any-sign/`. The command of each, as typed, is in `run_config.json` of its run folder, in the config of its W&B run, and in its submit line in SLURM's accounting (`sacct`). `--finetune_from` named a copy of `best.ckpt` of row 11; `finetune_source` in the record keeps its sha256 and its step.
 
 ## Pretraining on YouTube
 
