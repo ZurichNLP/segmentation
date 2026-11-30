@@ -22,5 +22,8 @@ def test_mean_row_is_the_mean_of_the_unrounded_values_rounded_once():
 
 
 def test_mean_row_stops_on_files_of_two_runs():
-    with pytest.raises(SystemExit, match="one run"):
-        mean_row([scored(0.1, "06_dgs_control_s42"), scored(0.1, "06_dgs_from_youtube_s42")])
+    for models in (["06_dgs_control_s42", "06_dgs_from_youtube_s42"],
+                   ["run_s42", "run_s42"],                          # the same seed twice
+                   ["run", "run"]):                                 # no seed
+        with pytest.raises(SystemExit, match="one run"):
+            mean_row([scored(0.1, model) for model in models])
