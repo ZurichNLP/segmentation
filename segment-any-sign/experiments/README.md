@@ -148,9 +148,6 @@ The 2026 shipped checkpoint is the reference, not a row we produced.
 | `01_basic_lr1e-5` | " | 0.464 | 0.748 | 0.471 | 1.264 | 0.234 | 0.525 | 0.902 | 0.812 | **0.981** | 0.148 |
 | `01_basic_lr3e-6` | " | 0.063 | 0.076 | 0.346 | 9.619 | 0.065 | 0.197 | 0.436 | 0.036 | 8.351 | 0.000 |
 | `01_basic_lr1e-6` | " | 0.038 | 0.047 | 0.351 | 3.000 | 0.053 | 0.199 | 0.436 | 0.043 | 10.217 | 0.000 |
-| *— YouTube pretraining, no training on DGS, B-honouring decoder; the sign head was never trained, so its sign columns carry no bold —* | | | | | | | | | | | |
-| `02_pretrain_youtube_repro` | YouTube row 11, the start of every finetuning run | 0.251 | 0.369 | 0.225 | 1.740 | 0.038 | **0.311** | 0.563 | 0.573 | **0.969** | 0.237 |
-| `02_pretrain_youtube_padding_refactor` | YouTube row 10, the best YouTube row on DGS phrase mF1S | 0.237 | 0.305 | 0.267 | 0.558 | 0.073 | 0.298 | **0.573** | **0.588** | 0.942 | **0.246** |
 | *— class weights, B-honouring decoder —* | | | | | | | | | | | |
 | `03_dgs_scratch_s42` | defaults since 2026-09-15, inverse class weights | 0.522 | 0.695 | 0.591 | 1.240 | 0.451 | 0.517 | 0.823 | 0.814 | 4.067 | 0.109 |
 | `05_dgs_w1-5-1_s42` | as above, weights 1,5,1 | **0.594** | **0.813** | 0.523 | **0.859** | **0.559** | **0.581** | **0.908** | 0.488 | **0.511** | 0.350 |
@@ -225,8 +222,6 @@ Four runs differing only in `--class-weights`, seed 42, with the defaults since 
 **A lower learning rate for the backbone is worse, and worse the lower it is**: every `07_*` run is below `06_dgs_from_youtube_s42` in sign and phrase mF1S. One seed each.
 
 **`06_dgs_like_00` is ahead of `00_2026_baseline` in mF1S at both levels**, with the same decoder; what explains the gap (the code of the time, the fps augmentation, early stopping, the masking of padding) is not separated.
-
-The rows `02_pretrain_youtube_repro` and `02_pretrain_youtube_padding_refactor` are rows 11 and 10 of [Pretraining on YouTube](#runs), not trained on DGS. YouTube trains the phrase head only, so their sign columns measure a sign head that was never trained.
 
 The `06_*` and `07_*` runs trained on commit `3f7707e`, each on one GPU, submitted with `sbatch --wrap` from `segment-any-sign/`. The command of each, as typed, is in `run_config.json` of its run folder, in the config of its W&B run, and in its submit line in SLURM's accounting (`sacct`). `--finetune_from` named a copy of `best.ckpt` of row 11; `finetune_source` in the record keeps its sha256 and its step.
 
