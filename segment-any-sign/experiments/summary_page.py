@@ -79,9 +79,18 @@ def scored_groups(page: dict) -> list[dict]:
 
 
 def build(page: dict, groups: list[dict]) -> str:
-    """The page: the table and its footnote, in the template."""
+    """The page: the table and its footnote, in the template.
+
+    It stops with an error when a row or a column that summary_page.yaml marks is not
+    on the page.
+    """
     cols = columns()
     names = [name for _, _, name in cols]
+    rows = {row["name"] for group in groups for row in group["rows"]}
+    for key in ("italic", "not_comparable"):
+        unknown = [r for r in page[key]["rows"] if r not in rows] + [c for c in page[key]["columns"] if c not in names]
+        if unknown:
+            raise SystemExit(f"summary_page.yaml: {key} names what is not on the page: {', '.join(unknown)}")
     marks = {(row, names.index(column)): (key, page[key]["why"])
              for key in ("italic", "not_comparable")
              for row in page[key]["rows"] for column in page[key]["columns"]}

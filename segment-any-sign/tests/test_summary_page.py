@@ -25,6 +25,13 @@ def test_the_page_builds_with_each_row_once(groups):
             assert page.count(f"<code>{row['name']}</code>") == 1, row["name"]
 
 
+def test_a_marked_row_that_is_not_on_the_page_stops_it(groups):
+    page = summary_page.load()
+    page["italic"]["rows"] = ["02_pretrain_youtube_rpro"]                # misspelt
+    with pytest.raises(SystemExit, match="02_pretrain_youtube_rpro"):
+        summary_page.build(page, groups)
+
+
 def readme_rows() -> dict:
     """The DGS table of experiments/README.md: run name -> its ten values, as written."""
     text = (ROOT / "experiments" / "README.md").read_text()
