@@ -183,12 +183,13 @@ python benchmark/score.py experiments/predictions/06_dgs_from_youtube_s4{2,3,4}.
 
 ### Baselines from 2023
 
-E1s and E4s of Moryossef & Jiang (2023), not runs of ours. They are run on validation with the original v2023 pipeline, as [`../benchmark/`](../benchmark/README.md) runs them on test, and scored by `score.py` like every row. A row names its thresholds as `(sign b/o, phrase b/o)`: those tuned in the 2023 paper, or its 50/50 without tuning. That pipeline reads the TFDS build at 25 fps, so the frame F1 of these rows is computed at 25 fps, against 50 fps in every other row. It is not comparable with them and is left out of the bold. At 25 fps their IoU, `%` and mF1S also depend on the rule that turns the gold times into frames, so small differences from the rows at 50 fps are not findings.
+E1s and E4s of Moryossef & Jiang (2023), not runs of ours. They are run on validation with the original v2023 pipeline, as [`../benchmark/`](../benchmark/README.md) runs them on test, and scored by `score.py` like every row. A row names its thresholds as `(sign b/o, phrase b/o)`: those tuned in the 2023 paper, or its 50/50 without tuning.
 
-The environment was `sas2023`, built from [`../environment-2023.yml`](../environment-2023.yml). A build from that file now gets pyarrow 26, which needs NumPy 2, so pyarrow 25.0.1 was installed into it. The predictions ran on commit `3f7707e`, from `segment-any-sign/`:
+**`06_dgs_control` is ahead of both tuned 2023 models in sign mF1S, and both are ahead of it in phrase IoU and `%`.** The v2023 pipeline reads the TFDS build at 25 fps, so the frame F1 of these rows is computed at 25 fps, against 50 fps in every other row. It is not comparable with them and is left out of the bold. At 25 fps their IoU, `%` and mF1S also depend on the rule that turns the gold times into frames, so small differences from the rows at 50 fps are not findings.
+
+The predictions ran in `sas2023`, with pyarrow 25.0.1, on commit `3f7707e`, from `segment-any-sign/`; see the setup in [`../README.md`](../README.md#setup):
 
 ```bash
-pip install "pyarrow<26" "numpy==1.26.4"     # in sas2023, after conda env create -f environment-2023.yml
 python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 60 --sign-o 50 --phrase-b 90 --phrase-o 90 --out experiments/predictions/2023_E1s_tuned.json
 python benchmark/predict_dgs_2023.py --split validation --model model_E4s-1.pth --sign-b 60 --sign-o 50 --phrase-b 80 --phrase-o 80 --out experiments/predictions/2023_E4s_tuned.json
 python benchmark/predict_dgs_2023.py --split validation --model model_E1s-1.pth --sign-b 50 --sign-o 50 --phrase-b 50 --phrase-o 50 --out experiments/predictions/2023_E1s_5050.json
@@ -224,6 +225,12 @@ Four runs differing only in `--class-weights`, seed 42, with the defaults since 
 ### Finetuning from the YouTube checkpoint
 
 `06_dgs_control` trains as `05_dgs_w1-5-1_s42` did, with three seeds. `06_dgs_from_youtube` trains the same way, from the weights of row 11 of [Pretraining on YouTube](#runs) (`--finetune_from`, see [Starting from a checkpoint](#starting-from-a-checkpoint)). Each `07_*` run is `06_dgs_from_youtube_s42` with the one option its change names. `06_dgs_like_00` trains as `04_dgs_like_00_s42` did, with three seeds. It uses the B-ignoring decoder, for the selection of its checkpoint and for scoring, as a model trained without class weights is decoded.
+
+**Starting from the YouTube checkpoint does not improve sign mF1S**: over three seeds, `06_dgs_from_youtube` is below `06_dgs_control` in sign F1 and mF1S, while its number of sign segments is closer to the gold (`%`). Its phrase columns are higher at `best.ckpt`, which is chosen on these same 12 clips, so that difference is not yet a result.
+
+**A lower learning rate for the backbone is worse, and worse the lower it is**: every `07_*` run is below `06_dgs_from_youtube_s42` in sign and phrase mF1S. One seed each.
+
+**`06_dgs_like_00` is ahead of `00_2026_baseline` in mF1S at both levels**, with the same decoder; what explains the gap (the code of the time, the fps augmentation, early stopping, the masking of padding) is not separated.
 
 The rows `02_pretrain_youtube_repro` and `02_pretrain_youtube_padding_refactor` are rows 11 and 10 of [Pretraining on YouTube](#runs), not trained on DGS. YouTube trains the phrase head only, so their sign columns measure a sign head that was never trained.
 
