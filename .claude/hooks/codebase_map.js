@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Copied from https://github.com/DietrichGebert/ponytail, hooks/ponytail-map.js, commit ebd8654
-// (MIT, see LICENSE-ponytail in this folder). Changed here: every name of a file and of a
-// folder is listed, a file is read up to 1 MiB, and the default budget is 12000 characters.
+// (MIT, see LICENSE-ponytail in this folder), with changes.
 // ponytail — codebase map: what already exists, so "reuse first" costs no search.
 //
 // Lists the top-level functions, classes and exports of the project's source files, one line
@@ -9,14 +8,14 @@
 // directory walk) plus a regex per language. Tests, generated and vendored files are skipped;
 // shared code (utils, lib, services, components, hooks) is listed first when the budget is tight.
 //
-// ponytail: regex, not a parser. Misses nested or dynamic definitions; a tree-sitter index is the
-// upgrade if the map ever needs to be exact.
+// shortcut: regex, not a parser: a top-level name defined inside an if or try block, or by
+// assignment, is not listed; use a parser if such a name must be listed.
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const BUDGET = Number(process.env.PONYTAIL_MAP_CHARS || 12000);
+const BUDGET = Number(process.env.PONYTAIL_MAP_CHARS || 9500);
 const MAX_FILES = 4000;
 const SRC = /\.(py|js|jsx|mjs|cjs|ts|tsx|go|rs|rb|java|kt|php|swift|cs)$/;
 const SKIP_DIR = /(^|\/)(node_modules|\.git|dist|build|out|vendor|venv|\.venv|__pycache__|coverage|\.next|target|migrations|versions|fixtures|tests?|__tests__|spec)(\/|$)/;

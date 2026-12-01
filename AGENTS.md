@@ -36,10 +36,10 @@ and form your own view.
 - Take the first of these that fully works: no new code, because the task does not need it;
   code that `segment-any-sign/` or the upstream package already has; the standard library;
   a package that is already installed; new code. Ask the user before adding a dependency.
-- A session starts with a list of the functions and classes that already exist, written by
-  `.claude/hooks/codebase_map.js`. It lists top-level names by folder, without the tests and
-  without names that start with `_`. The list needs Node. When it is missing, or when you
-  need more than a name, search the code.
+- A Claude Code session started at the repository root starts with a list of the functions
+  and classes that already exist, written by `.claude/hooks/codebase_map.js`. It lists
+  top-level names by folder, without the tests and without names that start with `_`. The
+  list needs Node. When it is missing, or when you need more than a name, search the code.
 
 ## Where things are written
 
@@ -119,7 +119,7 @@ These protect the comparability of every number in the repository.
 ## Clean code
 
 A change is judged twice: is it correct, and is it clean for what it adds, compared with the
-last merged commit. Write the least new code that does the whole task cleanly.
+last merged commit.
 
 - Add no abstraction, wrapper, option, configuration key or code "for later" that the task
   does not need. Name in one line what you left out.
@@ -137,9 +137,8 @@ last merged commit. Write the least new code that does the whole task cleanly.
   form: `# shortcut: <the limit>, <when to replace it>`.
 - A reviewer reads a `shortcut:` comment as information, not as an exemption. For each one
   in the change, the reviewer checks that the comment states the limit correctly, that no
-  caller or input in the repository already crosses it, and that crossing it stops with an
-  error and never changes a number without a sign. A shortcut that fails one of these checks
-  is a finding.
+  caller or input in the repository already crosses it, and that crossing it never changes a
+  number without a sign. A shortcut that fails one of these checks is a finding.
 
 ## Code conventions
 
@@ -207,5 +206,5 @@ Say what you changed, what you ran and what the output was, and what you did not
 verify. Report tests as passing only if you ran them in this session.
 
 Ask the user before: submitting cluster jobs, touching the test split, changing tests,
-the evaluation protocol or a metric definition, modifying the upstream package, deleting
-files, or anything that cannot be undone.
+the evaluation protocol or a metric definition, modifying the upstream package, adding a
+dependency, deleting files, or anything that cannot be undone.
