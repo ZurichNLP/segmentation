@@ -34,12 +34,14 @@ and form your own view.
 ## Where things are written
 
 - A README says what its folder holds, how to use it and its conventions. In
-  `experiments/README.md`, the tables hold the rows of recorded runs and the findings read
-  from them.
-- The command of one run or of one prediction file is not written in a README. A training
-  run keeps it (`run_config.json`, the W&B config), and the pull request that records the
-  run or the file lists it in its description. The README says where it is kept, and may
-  name the commit and the environment in one sentence.
+  `experiments/README.md`, a table holds the rows of recorded runs, and the text after it
+  holds the findings read from those rows.
+- The command of one run or of one prediction file is not written in a README. The `change`
+  column of a row says what the run changed, and may name the options that differ. A
+  training run keeps its command in `run_config.json` and in the config of its W&B run, and
+  the pull request that records the run or the file lists the command in its description.
+  The README says where the command is kept, and may name the commit and the environment
+  in one sentence.
 - How to install an environment goes in the environment file or in the Setup section of
   `segment-any-sign/README.md`, not in the README of a subfolder.
 - Before you add text to a README, check that the README already holds text of the same
