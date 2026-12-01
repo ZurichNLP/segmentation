@@ -23,6 +23,9 @@ and form your own view.
 ## Before changing anything
 
 - Read the code you are about to change and its call sites, and the README of that folder.
+- List every place the change must reach: callers, tests, READMEs, SLURM scripts and
+  configuration files. Check what it could break: callers, and files that are already
+  written and must still be read (run records, prediction files, checkpoints).
 - The code, the tests and the recorded results are the truth; the READMEs are a guide. When
   they disagree, say which file says what, treat the code as correct, and fix the
   documentation in the same change.
@@ -30,6 +33,13 @@ and form your own view.
   that folder in the same change.
 - Make the smallest change that fully solves the task. Leave unrelated code as it is and list
   other improvements you noticed instead of making them.
+- Take the first of these that fully works: no new code, because the task does not need it;
+  code that `segment-any-sign/` or the upstream package already has; the standard library;
+  a package that is already installed; new code. Ask the user before adding a dependency.
+- A session starts with a list of the functions and classes that already exist, written by
+  `.claude/hooks/codebase_map.js`. It lists top-level names by folder, without the tests and
+  without names that start with `_`. The list needs Node. When it is missing, or when you
+  need more than a name, search the code.
 
 ## Where things are written
 
@@ -105,6 +115,31 @@ These protect the comparability of every number in the repository.
   for each run, and `experiments/add_result_row.py` adds the row of a pretraining run to its
   table in `experiments/README.md`; their docstrings describe what is recorded. Numbers in
   tables come from the scripts' output files.
+
+## Clean code
+
+A change is judged twice: is it correct, and is it clean for what it adds, compared with the
+last merged commit. Write the least new code that does the whole task cleanly.
+
+- Add no abstraction, wrapper, option, configuration key or code "for later" that the task
+  does not need. Name in one line what you left out.
+- One mechanism for each thing: no repeated code, and no value kept in two places.
+- A module has one responsibility, and its name says which. Its dependencies are clear.
+- A docstring holds no date and no measured result.
+- A test is simpler than the code it tests.
+- For a bug, search every caller of the function, and fix the cause once, in the shared code.
+- Code that is moved or merged keeps its checks and its error handling.
+- Between two options of the same size, take the one that is correct on edge cases: an empty
+  input, the last item, rounding.
+- Less code is never a reason to remove a check that stops a wrong run or a wrong number,
+  the record of a run, or a test.
+- When code takes a simple solution that has a known limit, mark it with a comment in this
+  form: `# shortcut: <the limit>, <when to replace it>`.
+- A reviewer reads a `shortcut:` comment as information, not as an exemption. For each one
+  in the change, the reviewer checks that the comment states the limit correctly, that no
+  caller or input in the repository already crosses it, and that crossing it stops with an
+  error and never changes a number without a sign. A shortcut that fails one of these checks
+  is a finding.
 
 ## Code conventions
 
