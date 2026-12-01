@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Copied from https://github.com/DietrichGebert/ponytail, hooks/ponytail-map.js, commit ebd8654
-// (MIT, see LICENSE-ponytail in this folder), with changes.
+// (MIT, see LICENSE-ponytail in this folder), with changes. The rest is kept as in the
+// original, so that a comparison with it stays short.
 // ponytail — codebase map: what already exists, so "reuse first" costs no search.
 //
 // Lists the top-level functions, classes and exports of the project's source files, one line
@@ -8,8 +9,8 @@
 // directory walk) plus a regex per language. Tests, generated and vendored files are skipped;
 // shared code (utils, lib, services, components, hooks) is listed first when the budget is tight.
 //
-// shortcut: regex, not a parser: a top-level name defined inside an if or try block, or by
-// assignment, is not listed; use a parser if such a name must be listed.
+// shortcut: regex, not a parser: a function or class defined inside an if or try block is
+// not listed; use a parser if such a name must be listed.
 
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +26,8 @@ const SAFE_PATH = /^[\w.@+$()[\]\/-]+$/;
 const SHARED = /(util|helper|lib|common|shared|service|component|hook|core|model|schema|api)/i;
 
 const PATTERNS = {
-  py: [/^(?:async\s+)?def\s+([A-Za-z]\w*)/gm, /^class\s+([A-Za-z]\w*)/gm],
+  py: [/^(?:async\s+)?def\s+([A-Za-z]\w*)/gm, /^class\s+([A-Za-z]\w*)/gm,
+       /^([A-Z]\w*)\s*(?::[^=\n]*)?=(?!=)/gm],  // a constant, or a class made by assignment
   js: [/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
        /^export\s*\{([^}]*)\}/gm],
   go: [/^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)/gm, /^type\s+([A-Z]\w*)/gm],
@@ -96,7 +98,8 @@ function buildMap(root = process.cwd()) {
   let used = 0;
   let skipped = 0;
   for (const [dir, perFile] of dirs) {
-    // Every name is listed: this repository is small enough.
+    // shortcut: every name is listed, so a folder whose line does not fit the budget left is
+    // dropped whole; cap the names per folder when "more folders not listed" appears.
     const names = [...new Set(perFile.flat())];
     const line = `${dir}/: ${names.join(', ')}`;
     if (used + line.length > BUDGET) { skipped++; continue; }

@@ -35,11 +35,12 @@ and form your own view.
   other improvements you noticed instead of making them.
 - Take the first of these that fully works: no new code, because the task does not need it;
   code that `segment-any-sign/` or the upstream package already has; the standard library;
-  a package that is already installed; new code. Ask the user before adding a dependency.
-- A Claude Code session started at the repository root starts with a list of the functions
-  and classes that already exist, written by `.claude/hooks/codebase_map.js`. It lists
-  top-level names by folder, without the tests and without names that start with `_`. The
-  list needs Node. When it is missing, or when you need more than a name, search the code.
+  a package that is already installed; new code.
+- A Claude Code session started at the repository root starts with a list of the functions,
+  classes and constants that already exist, written by `.claude/hooks/codebase_map.js`. It
+  lists top-level names by folder: functions, classes, and assigned names that start with a
+  capital letter. It leaves out the tests and names that start with `_`. The list needs
+  Node. When it is missing, or when you need more than a name, search the code.
 
 ## Where things are written
 
