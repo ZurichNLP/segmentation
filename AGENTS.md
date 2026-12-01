@@ -26,10 +26,24 @@ and form your own view.
 - The code, the tests and the recorded results are the truth; the READMEs are a guide. When
   they disagree, say which file says what, treat the code as correct, and fix the
   documentation in the same change.
-- When a change alters behaviour, commands or results, update the README of that folder in
-  the same change.
+- When a change alters how a script is used, what it does, or results, update the README of
+  that folder in the same change.
 - Make the smallest change that fully solves the task. Leave unrelated code as it is and list
   other improvements you noticed instead of making them.
+
+## Where things are written
+
+- A README says what its folder holds, how to use it and its conventions. In
+  `experiments/README.md`, the tables hold the rows of recorded runs and the findings read
+  from them.
+- The command of one run or of one prediction file is not written in a README. A training
+  run keeps it (`run_config.json`, the W&B config), and the pull request that records the
+  run or the file lists it in its description. The README says where it is kept, and may
+  name the commit and the environment in one sentence.
+- How to install an environment goes in the environment file or in the Setup section of
+  `segment-any-sign/README.md`, not in the README of a subfolder.
+- Before you add text to a README, check that the README already holds text of the same
+  kind. If it does not, ask the user where the text goes.
 
 ## Commands
 
