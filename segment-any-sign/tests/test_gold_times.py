@@ -13,8 +13,9 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+from benchmark.score import score_clip
 from datasets.public_dgs_corpus.load import whole_ms
-from metrics import global_iou, mf1s_from_counts, on_time_grid, segment_counts, segment_percentage
+from metrics import aggregate
 
 from tests.project_files import ROOT
 from tests.test_locations import UPSTREAM, needs
@@ -90,13 +91,13 @@ def perfect_model(name: str) -> dict:
 
     For each distinct gold span, the model predicts the frames whose instants lie in
     it; where two spans touch, both segments hold the frame they share, which no
-    decoder gives. Scored as `score.py` scores a file: the clips with gold, IoU and %
-    the mean over them, mF1S from the counts summed over them.
+    decoder gives. Scored as `score.py` scores a file: each clip with gold by
+    `score_clip`, and the clips together by `aggregate`.
     """
     payload = json.loads((ROOT / "experiments" / "predictions" / f"{name}.json").read_text())
     scores = {}
     for level in ("sign", "phrase"):
-        ious, percentages, counts = [], [], []
+        per_clip = []
         for clip in payload["clips"]:
             if not clip["gold_ms"][level]:
                 continue
@@ -104,13 +105,10 @@ def perfect_model(name: str) -> dict:
             spans = dict.fromkeys((s["start"], s["end"]) for s in clip["gold_ms"][level])
             frames = [{"start": min(math.ceil(start * fps / 1000), last),
                        "end": min(math.floor(end * fps / 1000), last)} for start, end in spans]
-            pred, gold, length = on_time_grid([f for f in frames if f["start"] <= f["end"]], fps,
-                                              clip["gold_ms"][level])
-            ious.append(global_iou(pred, gold, length))
-            percentages.append(segment_percentage(pred, gold))
-            counts.append(segment_counts(pred, gold))
-        scores[level] = (float(np.mean(ious)), float(np.mean(percentages)),
-                         mf1s_from_counts(np.sum(counts, axis=0)))
+            frames = [f for f in frames if f["start"] <= f["end"]]
+            per_clip.append(score_clip({**clip, "pred": {level: frames}}, level))
+        row = aggregate(per_clip)
+        scores[level] = (row["iou"], row["percentage"], row["mf1s"])
     return scores
 
 
@@ -119,7 +117,7 @@ def test_a_perfect_model_at_50_fps_scores_exactly_one():
 
 
 def test_a_perfect_model_at_25_fps_misses_the_instants_between_its_frames():
-    # what on_time_grid gives for this model on the validation gold: below 1, since the
+    # what score.py gives for this model on the validation gold: below 1, since the
     # gold bounds on the 20 ms grid that fall between its 40 ms instants have no frame
     assert perfect_model("2023_E1s_tuned") == {
         "sign": (0.9289053098584632, 1.0, 0.9271234712682191),

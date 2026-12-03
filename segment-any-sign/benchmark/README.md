@@ -92,6 +92,8 @@ Sentence bounds are wider; the gloss extent sits inside them, trimming lead-in a
 
 We use the **2023 gloss extent** for every row in our benchmark table above.
 
+**What a perfect model scores in time.** On DGS validation, whose gold lies on the 20 ms grid of its 50 fps videos, a model that predicts the frames of each gold span scores exactly 1.0 at 50 fps. At 25 fps, which has no frame on half of those instants, it scores sign IoU 0.929 and sign mF1S 0.927 ([`../metrics/`](../metrics/README.md#in-time)). No decoder gives that model, since a frame cannot be in two segments: a model whose labels equal the gold labels of the prediction files scores sign IoU 0.998 and sign mF1S 0.999 at 50 fps, because two touching signs lose the instant they share, and the float32 rule of those labels puts about 1 % of the bounds a frame off.
+
 ## Reproductions
 
 ### Moryossef & Jiang (2023)

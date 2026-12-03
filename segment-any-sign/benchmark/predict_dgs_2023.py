@@ -8,12 +8,9 @@ their confidences. Substituting pose-format's same-named helper shifts the model
 input enough to cost ~0.07 frame F1. So the 2023 source is vendored out of git
 and called directly; only the outputs are ours.
 
-Verified against Moryossef & Jiang (2023) on the test split, E1s:
-
-    sign    frame F1 0.6378 (0.63)   accuracy 0.7540 (0.75)   IoU 0.6878 (0.69)
-    phrase  frame F1 0.6615 (0.65)   accuracy 0.8799 (0.88)   IoU 0.8471 (0.82)
-
-and the split loads as 9 documents / 17 videos, matching the paper.
+Checked against Moryossef & Jiang (2023) on the test split: the scores are in
+`README.md`, Reproductions, and the split loads as 9 documents / 17 videos,
+matching the paper.
 
 Data loading is shared with every other model through
 `../datasets/public_dgs_corpus/load.py`, which
