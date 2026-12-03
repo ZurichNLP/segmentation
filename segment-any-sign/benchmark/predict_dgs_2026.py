@@ -61,7 +61,9 @@ Two conventions are translated on the way out:
     never pad a batch of one.
   * Gold frames. Upstream derives gold segments from the BIO labels, which is
     kept here — it is that model's protocol. The 2023 row floors both bounds
-    instead. See `README.md`; the two differ by at most a frame.
+    instead. See `README.md`; the two differ by at most a frame. Each clip also
+    keeps its gold spans as annotated, in whole milliseconds (`gold_ms`, from
+    `load.whole_ms`).
   * Gold phrases. Upstream takes a phrase to be the annotated sentence; v2023
     takes it to be the extent of that sentence's glosses. **We score against the
     gloss extent** (`--phrase glosses`, the default) so the benchmark's phrase
@@ -336,7 +338,7 @@ def main() -> None:
                 timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(args.device))
 
         record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
-                  "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
+                  "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
         spans = dgs_data.sign_phrase_spans(clip["sentences"], phrase=args.phrase)
 
@@ -349,6 +351,7 @@ def main() -> None:
             # the argmax labels in our ids: what is stored, and what is decoded
             pred_bio = [BIO_2026_TO_OURS.get(int(v), 0) for v in probs.numpy().argmax(axis=1)]
 
+            record["gold_ms"][our_name] = dgs_data.whole_ms(spans[our_name])
             record["gold"][our_name] = bio_labels_to_segments(torch.from_numpy(gold_bio.astype(np.int64)))
             record["pred"][our_name] = decoder.decode(pred_bio)
             record["gold_bio"][our_name] = rle([BIO_2026_TO_OURS.get(int(v), 0) for v in gold_bio])

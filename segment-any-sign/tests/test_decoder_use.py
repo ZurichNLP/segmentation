@@ -1006,6 +1006,14 @@ def test_prediction_file_names_its_decoder_and_holds_its_segments(
 
 
 @needs(*UPSTREAM)
+def test_prediction_file_holds_the_gold_times_in_whole_milliseconds(tmp_path, monkeypatch):
+    payload = run_predict(monkeypatch, tmp_path, None, False, None)
+    # the clip of run_predict has one gloss, 0.02 to 0.08 s, which is also its phrase
+    assert payload["clips"][0]["gold_ms"] == {"sign": [{"start": 20, "end": 80}],
+                                              "phrase": [{"start": 20, "end": 80}]}
+
+
+@needs(*UPSTREAM)
 def test_the_shipped_model_stores_no_decoder():
     # so the b-ignoring of the shipped model is said in predict_dgs_2026.py, not read
     from benchmark.predict_dgs_2026 import stored_decode
