@@ -12,7 +12,7 @@ TensorFlow.
     python benchmark/score.py benchmark/predictions/*.json --per-clip
 
 By default only clips carrying gold annotation are scored. Pass `--all-clips` for
-the looser 17-clip set the 2023 paper used.
+the clip set of the 2023 paper, all 17 test clips.
 
 IoU, `%` and mF1S are computed in time ([`../metrics/`](../metrics/README.md#in-time)):
 against the gold spans as annotated, in milliseconds, which every prediction file
@@ -145,7 +145,7 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     scores ~1.0 on every metric and lifts the mean without testing anything.
 
     Dropping them is what the 2026 upstream eval does at the dataset level. The
-    2023 evaluation kept them, so reproducing that paper needs
+    2023 evaluation kept them, so the clip set of that paper needs
     `annotated_only=False` — see README.md.
     """
     payload = json.loads(path.read_text())
@@ -276,8 +276,8 @@ def main() -> None:
     parser.add_argument("--per-clip", action="store_true",
                         help="also print each clip, worst mF1S first")
     parser.add_argument("--all-clips", action="store_true",
-                        help="also score clips with no gold at that level. Needed "
-                             "to reproduce the 2023 paper, which included them; "
+                        help="also score clips with no gold at that level: the "
+                             "clip set of the 2023 paper, which included them; "
                              "the default drops them (14 of 17 DGS test clips)")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
                         help="decode the stored frame labels again with this "
@@ -309,10 +309,10 @@ def main() -> None:
             for clip in payload["clips"]:
                 if not clip["gold_ms"].get("sign"):
                     continue
-                pred = predicted_segments(clip, "sign", decoder)
-                gold = on_time_grid(pred, clip["fps"], clip["gold_ms"]["sign"])[1]
                 result = score_clip(clip, "sign", decoder)
-                scored.append((result["mf1s"], clip["id"], result, len(gold), len(pred)))
+                # true positives with the misses are the gold spans, with the false ones the segments
+                tp, fp, fn = result["mf1s_counts"][0].tolist()
+                scored.append((result["mf1s"], clip["id"], result, tp + fn, tp + fp))
             for mf1s_value, clip_id, result, n_gold, n_pred in sorted(scored):
                 print(f"  {clip_id:<22} gold {n_gold:>5} pred {n_pred:>5}  "
                       f"F1 {result['frame_f1']:.4f}  IoU {result['iou']:.4f}  "

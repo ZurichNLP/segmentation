@@ -46,7 +46,7 @@ The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `d
 
 Public DGS Corpus test — 9 documents, **14 annotated videos** of 17.
 
-Every number of ours on the test split in this README, here and under [Protocol](#protocol), was scored in frames, as `score.py` scored up to commit 8513414, before IoU, `%` and mF1S moved to time; they are to be scored again in time when the test split is next scored.
+Every number on the test split in this README is in frames. Ours were scored as `score.py` scored up to commit 8513414, before IoU, `%` and mF1S moved to time, and are to be scored again in time when the test split is next scored.
 
 `F1-ma`/`F1-mi` are frame-level F1 over O/B/I, macro/micro; `IoU` is pooled overlap; `%` is `#pred / #gold`, optimal at **1** either way; `mF1S` is matched-segment F1 ([`../metrics/`](../metrics/)). Models carry decoding thresholds as `(sign b/o, phrase b/o)`.
 

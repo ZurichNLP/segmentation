@@ -89,8 +89,9 @@ def perfect_model(name: str) -> dict:
     """IoU, % and mF1S of a perfect model at the frame rate of a committed file.
 
     For each distinct gold span, the model predicts the frames whose instants lie in
-    it. Scored as `score.py` scores a file: the clips with gold, IoU and % the mean
-    over them, mF1S from the counts summed over them.
+    it; where two spans touch, both segments hold the frame they share, which no
+    decoder gives. Scored as `score.py` scores a file: the clips with gold, IoU and %
+    the mean over them, mF1S from the counts summed over them.
     """
     payload = json.loads((ROOT / "experiments" / "predictions" / f"{name}.json").read_text())
     scores = {}
@@ -117,8 +118,9 @@ def test_a_perfect_model_at_50_fps_scores_exactly_one():
     assert perfect_model("2026_shipped") == {"sign": (1.0, 1.0, 1.0), "phrase": (1.0, 1.0, 1.0)}
 
 
-def test_a_perfect_model_at_25_fps_scores_the_values_measured_before_the_change():
-    # measured on the same gold by the check that compared the rules of the gold, at 25 fps
+def test_a_perfect_model_at_25_fps_misses_the_instants_between_its_frames():
+    # what on_time_grid gives for this model on the validation gold: below 1, since the
+    # gold bounds on the 20 ms grid that fall between its 40 ms instants have no frame
     assert perfect_model("2023_E1s_tuned") == {
         "sign": (0.9289053098584632, 1.0, 0.9271234712682191),
         "phrase": (0.9914985880734792, 1.0, 0.999741468459152)}

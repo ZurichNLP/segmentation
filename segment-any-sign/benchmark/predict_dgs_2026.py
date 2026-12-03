@@ -61,10 +61,10 @@ Two conventions are translated on the way out:
     never pad a batch of one.
   * Gold frames. Upstream derives gold segments from the BIO labels, which is
     kept here — it is that model's protocol. The 2023 row floors both bounds
-    instead; the two differ by at most a frame. Only frame F1 reads them:
-    `score.py` computes IoU, `%` and mF1S in time, against the gold spans as
-    annotated, in whole milliseconds, which each clip also keeps (`gold_ms`, from
-    `load.whole_ms`). See `README.md`.
+    instead; the two differ by at most a frame. No metric reads them: frame F1
+    reads the gold labels (`gold_bio`), and `score.py` computes IoU, `%` and mF1S
+    in time, against the gold spans as annotated, in whole milliseconds, which each
+    clip also keeps (`gold_ms`, from `load.whole_ms`). See `README.md`.
   * Gold phrases. Upstream takes a phrase to be the annotated sentence; v2023
     takes it to be the extent of that sentence's glosses. **We score against the
     gloss extent** (`--phrase glosses`, the default) so the benchmark's phrase
@@ -344,6 +344,7 @@ def main() -> None:
         spans = dgs_data.sign_phrase_spans(clip["sentences"], phrase=args.phrase)
 
         for their_name, our_name in LEVELS.items():
+            # float seconds x 1000, not gold_ms: whole ms move some labels a frame (float32 times)
             spans_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
                         for s in spans[our_name]]
             gold_bio = create_bio_from_times(spans_ms, frame_times_ms)
