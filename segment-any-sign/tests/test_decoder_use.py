@@ -42,8 +42,11 @@ def spans(*pairs) -> list[dict]:
 #:           predicted  O I I I O B I O      b-honouring 5-6; the other two 1-3, 5-6
 #:   phrase  gold       O B I I I I I O      1-6
 #:           predicted  O B I I B I I O      b-ignoring 1-6; the other two 1-3, 4-6
+#:
+#: The gold times are those of the gold frames at 50 fps, 20 ms per frame.
 CLIP = {
     "id": "by_hand", "num_frames": 8, "fps": 50.0,
+    "gold_ms": {"sign": spans((20, 60), (100, 120)), "phrase": spans((20, 120))},
     "gold": {"sign": spans((1, 3), (5, 6)), "phrase": spans((1, 6))},
     "pred": {"sign": spans((0, 7)), "phrase": spans((2, 5))},
     "gold_bio": {"sign": rle([O, B, I, I, O, B, I, O]),
@@ -52,12 +55,14 @@ CLIP = {
                  "phrase": rle([O, B, I, I, B, I, I, O])},
 }
 
-#: IoU and % of that clip, sign then phrase, by where the segments come from
-STORED = {"sign": (5 / 8, 0.5), "phrase": (4 / 6, 1.0)}
+#: IoU and % of that clip, sign then phrase, by where the segments come from. IoU is
+#: in time: a span of frames s..e covers 20 s ms to 20 e + 1 ms, so two predicted
+#: segments that touch, 1-3 and 4-6, leave 61 to 80 ms uncovered.
+STORED = {"sign": (62 / 141, 0.5), "phrase": (61 / 101, 1.0)}
 DECODED = {
-    "b-honouring": {"sign": (2 / 5, 0.5), "phrase": (1.0, 2.0)},
+    "b-honouring": {"sign": (21 / 62, 0.5), "phrase": (82 / 101, 2.0)},
     "b-ignoring": {"sign": (1.0, 1.0), "phrase": (1.0, 1.0)},
-    "i-runs-kept": {"sign": (1.0, 1.0), "phrase": (1.0, 2.0)},
+    "i-runs-kept": {"sign": (1.0, 1.0), "phrase": (82 / 101, 2.0)},
 }
 
 
@@ -133,7 +138,7 @@ def test_command_line_without_decode_prints_the_stored_segments(prediction_file,
     out = run_score(monkeypatch, capsys, prediction_file)
     row = next(line for line in out.splitlines() if line.startswith("model by hand"))
     assert "[" not in row
-    assert numbers(row)[2:4] == ["0.625", "0.500"]          # sign IoU and %
+    assert numbers(row)[2:4] == ["0.440", "0.500"]          # sign IoU and %
 
 
 @pytest.mark.parametrize("option", ["b-ignoring", "upstream"])
@@ -157,9 +162,9 @@ def test_per_clip_lines_use_the_decoder(prediction_file, monkeypatch, capsys):
     decoded = run_score(monkeypatch, capsys, prediction_file, "--per-clip",
                         "--decode", "b-honouring")
     line = next(line for line in stored.splitlines() if line.strip().startswith("by_hand"))
-    assert "pred     1" in line and "IoU 0.6250" in line
+    assert "pred     1" in line and "IoU 0.4397" in line
     line = next(line for line in decoded.splitlines() if line.strip().startswith("by_hand"))
-    assert "pred     1" in line and "IoU 0.4000" in line
+    assert "pred     1" in line and "IoU 0.3387" in line
 
 
 def test_out_file_records_the_decoder(prediction_file, tmp_path, monkeypatch, capsys):
@@ -437,7 +442,7 @@ def test_score_without_decode_scores_a_file_with_thresholds_as_before(thresholds
     out = run_score(monkeypatch, capsys, thresholds_file)
     row = next(line for line in out.splitlines() if line.startswith("2023 by hand"))
     assert row.startswith("2023 by hand (60/50, 90/90)")
-    assert numbers(row)[2:4] == ["0.625", "0.500"]          # the stored segments
+    assert numbers(row)[2:4] == ["0.440", "0.500"]          # the stored segments
 
 
 # --- training: the decoder of a run, and where it is kept -----------------------

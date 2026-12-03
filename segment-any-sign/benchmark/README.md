@@ -6,7 +6,7 @@ Inference-only evaluation: run existing models over the curated datasets, score 
 
 **One evaluation protocol for every model, inherited from Moryossef & Jiang (2023). Deviate only for an explicit bug, and record why.**
 
-Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters, gold, and frame conversion; a newer model is measured against those whether or not it was built for them.
+Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters and gold: the annotated times. IoU, `%` and mF1S are computed in time, so every model runs at its own frame rate and is scored against the same gold ([`../metrics/`](../metrics/README.md#in-time)). Frame F1 is computed on each model's own frames and labels, and is not comparable between frame rates. A newer model is measured against those whether or not it was built for them.
 
 A model's dedicated **preprocessing is not part of the protocol**: that is the model, not the measurement.
 
@@ -16,6 +16,8 @@ Nor is its **decoder**, the step from the label of each frame to segments ([`../
 |---|---|
 | 3 of 17 test clips dropped | no annotation at all — a free ~1.0 on every metric |
 | upstream `segment_f1` dropped | computed `(p*r)/(p+r)`, half an F1; `mF1S` replaces it |
+| IoU, `%` and mF1S scored in time: the gold is the annotated span in milliseconds, both ends included; predicted frame n is the instant n / fps | the gold was the annotation turned into each model's own frames, by a rule of its own: `floor` at 25 fps for the 2023 models, a search at 50 fps for ours, both with floating-point errors at the bounds. Models at different frame rates were scored against different golds; on validation the rule alone moved the sign mF1S of a 2023 model by 0.05 |
+| two gold spans with the same start and end count once | 23 validation signs are annotated twice, once on the tier of each hand; the 2023 gold counted them twice |
 
 ## Running it
 
@@ -44,7 +46,9 @@ The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `d
 
 Public DGS Corpus test — 9 documents, **14 annotated videos** of 17.
 
-`F1-ma`/`F1-mi` are frame-level F1 over O/B/I, macro/micro; `IoU` is pooled frame overlap; `%` is `#pred / #gold`, optimal at **1** either way; `mF1S` is matched-segment F1 ([`../metrics/`](../metrics/)). Models carry decoding thresholds as `(sign b/o, phrase b/o)`.
+Every number of ours on the test split in this README, here and under [Protocol](#protocol), was scored in frames, as `score.py` scored up to commit 8513414, before IoU, `%` and mF1S moved to time; they are to be scored again in time when the test split is next scored.
+
+`F1-ma`/`F1-mi` are frame-level F1 over O/B/I, macro/micro; `IoU` is pooled overlap; `%` is `#pred / #gold`, optimal at **1** either way; `mF1S` is matched-segment F1 ([`../metrics/`](../metrics/)). Models carry decoding thresholds as `(sign b/o, phrase b/o)`.
 
 | | | Sign | | | | | Phrase | | | | |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -92,7 +96,7 @@ We use the **2023 gloss extent** for every row in our benchmark table above.
 
 ### Moryossef & Jiang (2023)
 
-`--all-clips` figures, since the paper scored all 17:
+`--all-clips` figures, since the paper scored all 17. This table, which compares our runs of the 2023 models with the paper, stays in frames on purpose: it follows the protocol of the paper, and its only purpose is to show that we run those models correctly. Its figures are those of `score.py --all-clips` in frames, as it scored up to commit 8513414.
 
 | model | level | frame F1 | (paper) | IoU | (paper) |
 |---|---|---|---|---|---|

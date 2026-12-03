@@ -61,9 +61,10 @@ Two conventions are translated on the way out:
     never pad a batch of one.
   * Gold frames. Upstream derives gold segments from the BIO labels, which is
     kept here — it is that model's protocol. The 2023 row floors both bounds
-    instead. See `README.md`; the two differ by at most a frame. Each clip also
-    keeps its gold spans as annotated, in whole milliseconds (`gold_ms`, from
-    `load.whole_ms`).
+    instead; the two differ by at most a frame. Only frame F1 reads them:
+    `score.py` computes IoU, `%` and mF1S in time, against the gold spans as
+    annotated, in whole milliseconds, which each clip also keeps (`gold_ms`, from
+    `load.whole_ms`). See `README.md`.
   * Gold phrases. Upstream takes a phrase to be the annotated sentence; v2023
     takes it to be the extent of that sentence's glosses. **We score against the
     gloss extent** (`--phrase glosses`, the default) so the benchmark's phrase

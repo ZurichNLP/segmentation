@@ -99,7 +99,9 @@ def to_frames(segments_seconds, fps: float, num_frames: int) -> list[dict]:
     and `segment_IoU` fills `segments_v[start:end + 1]`, so both ends are
     inclusive. This is *not* the mapping `build_bio` uses for the frame-level
     labels, which walks to the first frame at or after the start. The 2023
-    evaluation genuinely uses two different golds; both are reproduced.
+    evaluation genuinely uses two different golds; both are kept in the file.
+    `score.py` reads the labels for frame F1, but not these spans: it computes
+    IoU, `%` and mF1S in time, against `gold_ms`.
     """
     out = []
     for segment in segments_seconds:

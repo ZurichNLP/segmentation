@@ -25,8 +25,10 @@ using its own protocol — v2023 floors both bounds, the 2026 code walks frame
 timestamps — and those conversions differ by up to a frame. Forcing one of them on
 the other model would break the reproduction it is meant to be checked against, so
 the conversion is left to the caller and documented in `../../benchmark/README.md`.
-`whole_ms` gives the spans back in the whole milliseconds the annotation has them
-in, which every prediction file keeps beside its frames, as `gold_ms`.
+The frames serve each model's labels and its frame F1. IoU, `%` and mF1S are
+computed in time against one gold for every model: the spans in the whole
+milliseconds the annotation has them in (`whole_ms`), which every prediction file
+keeps beside its frames, as `gold_ms`.
 
 Both folders come from the paths file: `data.public_dgs_corpus.tfds`, and
 `data.public_dgs_corpus.downloads` for the download archive. The TFDS records
