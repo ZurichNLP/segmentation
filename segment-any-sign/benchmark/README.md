@@ -6,7 +6,7 @@ Inference-only evaluation: run existing models over the curated datasets, score 
 
 **One evaluation protocol for every model, inherited from Moryossef & Jiang (2023). Deviate only for an explicit bug, and record why.**
 
-Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters, gold, and frame conversion; a newer model is measured against those whether or not it was built for them.
+Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters and gold: the annotated times. IoU, `%` and mF1S are computed in time, so every model runs at its own frame rate and is scored against the same gold ([`../metrics/`](../metrics/README.md#in-time)). Frame F1 is computed on each model's own frames and labels, and is not comparable between frame rates. A newer model is measured against those whether or not it was built for them.
 
 A model's dedicated **preprocessing is not part of the protocol**: that is the model, not the measurement.
 
@@ -16,6 +16,8 @@ Nor is its **decoder**, the step from the label of each frame to segments ([`../
 |---|---|
 | 3 of 17 test clips dropped | no annotation at all — a free ~1.0 on every metric |
 | upstream `segment_f1` dropped | computed `(p*r)/(p+r)`, half an F1; `mF1S` replaces it |
+| IoU, `%` and mF1S scored in time: the gold is the annotated span in milliseconds, both ends included; predicted frame n is the instant n / fps | the gold was the annotation turned into each model's own frames, by a rule of its own: `floor` at 25 fps for the 2023 models, a search at 50 fps for ours, both with floating-point errors at the bounds. Models at different frame rates were scored against different golds; on validation the rule alone moved the sign mF1S of a 2023 model by 0.05 |
+| two gold spans with the same start and end count once | 23 validation signs are annotated twice, once on the tier of each hand; the 2023 gold counted them twice |
 
 ## Running it
 
@@ -36,7 +38,7 @@ python benchmark/score.py benchmark/predictions/*.json
 
 `redecode.py` changes the decoder that a prediction file is stored with. Its docstring, which `python benchmark/redecode.py --help` prints, says what it does, when to use it and when not.
 
-Clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels.
+Clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels, with the gold spans as annotated, in whole milliseconds (`gold_ms`).
 
 The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `data.public_dgs_corpus.downloads`: see Locations in [`../README.md`](../README.md). The prediction scripts take no option for them; `python -m paths data.public_dgs_corpus.downloads` shows the folder in use.
 
@@ -44,7 +46,9 @@ The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `d
 
 Public DGS Corpus test — 9 documents, **14 annotated videos** of 17.
 
-`F1-ma`/`F1-mi` are frame-level F1 over O/B/I, macro/micro; `IoU` is pooled frame overlap; `%` is `#pred / #gold`, optimal at **1** either way; `mF1S` is matched-segment F1 ([`../metrics/`](../metrics/)). Models carry decoding thresholds as `(sign b/o, phrase b/o)`.
+Every number on the test split in this README is in frames. Ours were scored as `score.py` scored up to commit 8513414, before IoU, `%` and mF1S moved to time, and are to be scored again in time when the test split is next scored.
+
+`F1-ma`/`F1-mi` are frame-level F1 over O/B/I, macro/micro; `IoU` is pooled overlap; `%` is `#pred / #gold`, optimal at **1** either way; `mF1S` is matched-segment F1 ([`../metrics/`](../metrics/)). Models carry decoding thresholds as `(sign b/o, phrase b/o)`.
 
 | | | Sign | | | | | Phrase | | | | |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -88,11 +92,13 @@ Sentence bounds are wider; the gloss extent sits inside them, trimming lead-in a
 
 We use the **2023 gloss extent** for every row in our benchmark table above.
 
+**What a perfect model scores in time.** On DGS validation, whose gold lies on the 20 ms grid of its 50 fps videos, a model that predicts the frames of each gold span scores exactly 1.0 at 50 fps. At 25 fps, which has no frame on half of those instants, it scores sign IoU 0.929 and sign mF1S 0.927 ([`../metrics/`](../metrics/README.md#in-time)). No decoder gives that model, since a frame cannot be in two segments: a model whose labels equal the gold labels of the prediction files scores sign IoU 0.998 and sign mF1S 0.999 at 50 fps, because two touching signs lose the instant they share, and the float32 rule of those labels puts about 1 % of the bounds a frame off.
+
 ## Reproductions
 
 ### Moryossef & Jiang (2023)
 
-`--all-clips` figures, since the paper scored all 17:
+`--all-clips` figures, since the paper scored all 17. This table, which compares our runs of the 2023 models with the paper, stays in frames on purpose: it follows the protocol of the paper, and its only purpose is to show that we run those models correctly. Its figures are those of `score.py --all-clips` in frames, as it scored up to commit 8513414.
 
 | model | level | frame F1 | (paper) | IoU | (paper) |
 |---|---|---|---|---|---|

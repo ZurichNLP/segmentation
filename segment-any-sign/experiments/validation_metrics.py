@@ -6,8 +6,11 @@ gold segments scores as well as two correct ones — which is exactly the failur
 mode the 2026 model shows at phrase level (see ../benchmark/README.md). Watching
 only IoU during training means not noticing it until the test run.
 
-So this subclass adds every metric from [`../metrics/`](../metrics/), computed the
-same way `benchmark/score.py` computes them, and logs them beside upstream's —
+So this subclass adds every metric from [`../metrics/`](../metrics/), computed as
+`benchmark/score.py` computes them but in frames: a batch holds no times, so IoU,
+`%` and mF1S are scored against the gold in frames of its labels, where `score.py`
+scores them in time (`README.md` of this folder says by how much the two differ).
+It logs them beside upstream's —
 **on train as well as validation**, under matching names (`train_sign_iou` /
 `validation_sign_iou`, and so on) so W&B can overlay the two curves in one panel.
 
@@ -231,7 +234,7 @@ class ValidationMetricsModel(PoseTaggingModel):
 
     def _accumulate(self, batch, collected: dict, log_probs=None,
                     others: bool = False) -> None:
-        """Score one batch into `collected`, exactly as benchmark/score.py would.
+        """Score one batch into `collected`, as benchmark/score.py would, in frames.
 
         With `others`, the segment metrics of the decoders that are not the
         decoder of the run are collected too, under `others` of each level. Only

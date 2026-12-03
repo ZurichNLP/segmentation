@@ -18,10 +18,16 @@ Not carried over: upstream `segment_f1` was `(p*r)/(p+r)`, half of an F1;
 
 A **segment** is `{"start": int, "end": int}` in frames, both bounds inclusive.
 BIO labels are `0 = O`, `1 = B`, `2 = I`.
+
+The benchmark computes IoU, `%` and mF1S in time: `on_time_grid` puts predicted
+frames and the gold in milliseconds on one grid of integers, and the functions
+below are applied to that grid unchanged (README.md, "In time").
 """
 
 from __future__ import annotations
 
+import math
+from fractions import Fraction
 from typing import Iterable, Sequence
 
 import numpy as np
@@ -229,6 +235,59 @@ def segment_percentage(segments: Sequence[Segment],
     if len(segments_gold) == 0:
         return 1.0 if len(segments) == 0 else float(len(segments))
     return len(segments) / len(segments_gold)
+
+
+def _exact(value, what: str) -> Fraction:
+    """`value` as an exact fraction: an integer, a float with no fractional part, a
+    `Fraction`, or a string such as "30000/1001". Any other float is an error, since
+    it holds no exact value."""
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(f"{what} {value!r} is not exact: give it as an integer or as a "
+                             f"fraction such as '30000/1001'")
+        value = int(value)
+    return Fraction(value)
+
+
+def on_time_grid(segments: Sequence[Segment], fps, gold_ms: Sequence[Segment]
+                 ) -> tuple[list[Segment], list[Segment], int]:
+    """Predicted segments in frames and gold spans in milliseconds, on one grid of time.
+
+    The protocol of the benchmark for IoU, `%` and mF1S (README.md, "In time"):
+
+      * frame `n` is the instant `n * 1000 / fps` ms, so a predicted segment of
+        frames `s..e` is the span `[s * 1000 / fps, e * 1000 / fps]` ms;
+      * a gold span is `[start, end]` ms as annotated; two gold spans with the same
+        start and the same end count once, the first one kept;
+      * a span `[x, y]` includes both ends and covers the time from `x` to `y + 1`
+        ms, so two spans that touch share the instant where they meet.
+
+    The grid unit is `1 / D` ms, `D` the least common denominator of every bound, so
+    each bound is an integer: `D` is 1 at 25 and 50 fps, 3 at 24 fps and 30 at
+    30000/1001 fps. A span becomes `{"start": x * D, "end": y * D + D - 1}`, and the
+    functions of this module apply to it unchanged: their `+ 1` is one unit, and the
+    span measures `(y - x + 1) * D` units. Also returned is the length of the grid,
+    which no span passes, for `global_iou`.
+
+    `fps` and each gold bound must be exact (`_exact`). A gold span that ends before
+    it starts is an error.
+    """
+    rate = _exact(fps, "frame rate")
+    predicted = [(Fraction(int(s["start"]) * 1000) / rate, Fraction(int(s["end"]) * 1000) / rate)
+                 for s in segments]
+    gold = list(dict.fromkeys((_exact(s["start"], "gold bound"), _exact(s["end"], "gold bound"))
+                              for s in gold_ms))
+    for start, end in gold:
+        if end < start:
+            raise ValueError(f"gold span [{start}, {end}] ms ends before it starts")
+    unit = math.lcm(1, *(bound.denominator for span in predicted + gold for bound in span))
+    # shortcut: global_iou fills a mask of one entry per unit of the grid, 54 million for
+    # a 30-minute clip at 30000/1001 fps (D = 30); replace it with the length of merged
+    # intervals when a dataset with such clips is scored
+    on_grid = [[{"start": int(x * unit), "end": int(y * unit) + unit - 1} for x, y in spans]
+               for spans in (predicted, gold)]
+    length = max((s["end"] for spans in on_grid for s in spans), default=-1) + 1
+    return on_grid[0], on_grid[1], length
 
 
 def iou_matrix(segments: Sequence[Segment],

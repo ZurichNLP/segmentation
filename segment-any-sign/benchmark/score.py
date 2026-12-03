@@ -12,7 +12,13 @@ TensorFlow.
     python benchmark/score.py benchmark/predictions/*.json --per-clip
 
 By default only clips carrying gold annotation are scored. Pass `--all-clips` for
-the looser 17-clip set the 2023 paper used.
+the clip set of the 2023 paper, all 17 test clips.
+
+IoU, `%` and mF1S are computed in time ([`../metrics/`](../metrics/README.md#in-time)):
+against the gold spans as annotated, in milliseconds, which every prediction file
+keeps (`gold_ms`), the same gold for every model, with predicted frame n at the
+instant n / fps. Frame F1 compares the stored labels of the model's own frames, so
+it is not comparable between frame rates. A file without `gold_ms` is refused.
 
 A prediction file stores the segments its model was decoded into, and those are
 what is scored. `--decode NAME` scores the stored frame labels instead, decoded
@@ -49,10 +55,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from metrics import (aggregate, decoder_names, evaluate_level,  # noqa: E402
-                     frame_f1, frame_f1_micro, get_decoder, global_iou,
-                     segment_counts,
-                     segment_percentage)  # evaluate_level is used by --per-clip
+from metrics import (aggregate, decoder_names, frame_f1,  # noqa: E402
+                     frame_f1_micro, get_decoder, global_iou, mf1s_from_counts,
+                     on_time_grid, segment_counts, segment_percentage)
 
 LEVELS = ("sign", "phrase")
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
@@ -81,13 +86,17 @@ def predicted_segments(clip: dict, level: str, decoder=None) -> list:
 
 
 def score_clip(clip: dict, level: str, decoder=None) -> dict:
-    """Metrics for one clip at one level, matching how the 2023 eval computed them.
+    """Metrics for one clip at one level.
 
-    Frame metrics come from the stored per-frame labels — gold from `build_bio`,
-    prediction from the argmax of the probabilities — because that is what the
-    2023 code scored. Segment metrics come from the decoded segments against
-    `floor`-converted gold. The two use different golds; that asymmetry is the
-    original's, reproduced rather than tidied away.
+    Frame F1 comes from the stored per-frame labels, on the model's own frames:
+    gold as the prediction script built it, prediction from the argmax of the
+    probabilities, as the 2023 code scored it. It is not comparable between frame
+    rates.
+
+    IoU, `%` and mF1S come from the predicted segments against the gold spans as
+    annotated, in milliseconds (`gold_ms`), computed in time
+    (`metrics.on_time_grid`). `mf1s` is the value of this clip alone, for
+    `--per-clip`; the table sums `mf1s_counts` over the corpus instead.
 
     Prediction files must carry frame labels. Deriving them from the decoded
     segments instead would silently compute a different quantity, so that is an
@@ -96,8 +105,7 @@ def score_clip(clip: dict, level: str, decoder=None) -> dict:
     `decoder` replaces the stored segments by the stored labels decoded again
     (`predicted_segments`). The frame metrics do not move with it.
     """
-    pred, gold = predicted_segments(clip, level, decoder), clip["gold"].get(level, [])
-    num_frames = clip["num_frames"]
+    pred = predicted_segments(clip, level, decoder)
 
     if "gold_bio" not in clip or "pred_bio" not in clip:
         raise SystemExit(
@@ -111,10 +119,11 @@ def score_clip(clip: dict, level: str, decoder=None) -> dict:
     result = {"frame_f1": frame_f1(pred_bio, gold_bio, labels=None),
               "frame_f1_micro": frame_f1_micro(pred_bio, gold_bio, labels=None)}
 
-    result["iou"] = global_iou(pred, gold, num_frames)
+    pred, gold, length = on_time_grid(pred, clip["fps"], clip["gold_ms"].get(level, []))
+    result["iou"] = global_iou(pred, gold, length)
     result["percentage"] = segment_percentage(pred, gold)
     result["mf1s_counts"] = segment_counts(pred, gold)
-    result["mf1s"] = 0.0  # per-clip value unused; mF1S is aggregated micro
+    result["mf1s"] = mf1s_from_counts(result["mf1s_counts"])
     return result
 
 
@@ -127,13 +136,16 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     scoring with a message that names it: its labels are not what its segments
     were decoded from.
 
+    A file whose clips do not all hold `gold_ms` stops the scoring with a message
+    that names it: IoU, `%` and mF1S are computed against those times.
+
     `annotated_only` (the default) drops clips with no gold at that level. Three
     of the 17 DGS test clips are the unannotated partner in a two-signer
     conversation: no gold, and every model correctly predicts nothing, so each
     scores ~1.0 on every metric and lifts the mean without testing anything.
 
     Dropping them is what the 2026 upstream eval does at the dataset level. The
-    2023 evaluation kept them, so reproducing that paper needs
+    2023 evaluation kept them, so the clip set of that paper needs
     `annotated_only=False` — see README.md.
     """
     payload = json.loads(path.read_text())
@@ -145,14 +157,19 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
             f"and its stored labels are only the argmax: decoding them again would "
             f"score another model than the one this file is the row of. Score it "
             f"without --decode.")
+    if any("gold_ms" not in clip for clip in clips):
+        raise SystemExit(
+            f"{path}: a clip holds no gold times (`gold_ms`), against which IoU, `%` "
+            f"and mF1S are computed. The file was written before prediction files "
+            f"kept them: re-run the predict step.")
 
     results = {}
     for level in LEVELS:
         scored = [clip for clip in clips
-                  if clip["gold"].get(level) or not annotated_only]
+                  if clip["gold_ms"].get(level) or not annotated_only]
         # A level no clip annotates stays out of the table entirely, blank
         # rather than zero.
-        if not any(clip["gold"].get(level) for clip in clips):
+        if not any(clip["gold_ms"].get(level) for clip in clips):
             results[level] = None
             continue
         results[level] = aggregate([score_clip(clip, level, decoder) for clip in scored])
@@ -259,8 +276,8 @@ def main() -> None:
     parser.add_argument("--per-clip", action="store_true",
                         help="also print each clip, worst mF1S first")
     parser.add_argument("--all-clips", action="store_true",
-                        help="also score clips with no gold at that level. Needed "
-                             "to reproduce the 2023 paper, which included them; "
+                        help="also score clips with no gold at that level: the "
+                             "clip set of the 2023 paper, which included them; "
                              "the default drops them (14 of 17 DGS test clips)")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
                         help="decode the stored frame labels again with this "
@@ -290,12 +307,12 @@ def main() -> None:
                   + (f" [{decoder.name}]" if decoder else ""))
             scored = []
             for clip in payload["clips"]:
-                if not clip["gold"].get("sign"):
+                if not clip["gold_ms"].get("sign"):
                     continue
-                pred = predicted_segments(clip, "sign", decoder)
-                result = evaluate_level(pred, clip["gold"]["sign"], clip["num_frames"])
-                scored.append((result["mf1s"], clip["id"], result,
-                               len(clip["gold"]["sign"]), len(pred)))
+                result = score_clip(clip, "sign", decoder)
+                # true positives with the misses are the gold spans, with the false ones the segments
+                tp, fp, fn = result["mf1s_counts"][0].tolist()
+                scored.append((result["mf1s"], clip["id"], result, tp + fn, tp + fp))
             for mf1s_value, clip_id, result, n_gold, n_pred in sorted(scored):
                 print(f"  {clip_id:<22} gold {n_gold:>5} pred {n_pred:>5}  "
                       f"F1 {result['frame_f1']:.4f}  IoU {result['iou']:.4f}  "

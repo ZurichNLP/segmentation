@@ -18,6 +18,7 @@ from metrics.segmentation import (
     iou_matrix,
     mf1s,
     mf1s_from_counts,
+    on_time_grid,
     segment_counts,
     segment_percentage,
     segments_to_bio,
@@ -463,3 +464,77 @@ def test_aggregate_empty_is_nan_not_crash():
     out = aggregate([])
     assert np.isnan(out["mf1s"])
     assert np.isnan(out["frame_f1_micro"])
+
+
+# --- in time: on_time_grid ----------------------------------------------------
+
+def in_time(frames, fps, gold_ms):
+    """IoU, % and mF1S of predicted frame segments against gold spans in ms."""
+    pred, gold, length = on_time_grid([seg(s, e) for s, e in frames], fps,
+                                      [seg(a, b) for a, b in gold_ms])
+    return global_iou(pred, gold, length), segment_percentage(pred, gold), mf1s(pred, gold)
+
+
+def test_in_time_a_perfect_model_at_50_fps_scores_exactly_one():
+    # frames 1-3 and 5-6 are the instants 20-60 ms and 100-120 ms
+    assert in_time([(1, 3), (5, 6)], 50.0, [(20, 60), (100, 120)]) == (1.0, 1.0, 1.0)
+
+
+def test_in_time_two_identical_gold_spans_count_once():
+    # one sign annotated twice, once on the tier of each hand
+    assert in_time([(0, 5)], 50, [(0, 100), (0, 100)]) == (1.0, 1.0, 1.0)
+
+
+def test_in_time_a_segment_of_one_frame_is_one_millisecond():
+    assert in_time([(5, 5)], 50, [(100, 100)]) == (1.0, 1.0, 1.0)
+    iou, percentage, score = in_time([(5, 5)], 50, [(80, 120)])
+    assert (iou, percentage, score) == (1 / 41, 1.0, 0.0)
+
+
+def test_in_time_two_signs_that_touch_share_their_instant():
+    gold = [(0, 100), (100, 200)]
+    # one segment for each sign, both with the frame at 100 ms: the gold itself
+    assert in_time([(0, 5), (5, 10)], 50, gold) == (1.0, 1.0, 1.0)
+    # as BIO labels give them, the second one frame after the first: 81-99 ms is
+    # covered by neither
+    assert in_time([(0, 4), (5, 10)], 50, gold) == (182 / 201, 1.0, 1.0)
+    # one segment over both: IoU cannot see it, % and mF1S do
+    iou, percentage, score = in_time([(0, 10)], 50, gold)
+    assert (iou, percentage) == (1.0, 0.5) and score == pytest.approx(0.25)
+
+
+def test_in_time_a_frame_rate_that_is_not_an_integer():
+    # at 30000/1001 fps frame 30 is the instant 1001 ms exactly
+    assert in_time([(0, 30)], "30000/1001", [(0, 1001)]) == (1.0, 1.0, 1.0)
+    # frame 1 is 1001/30 ms: the grid is in thirtieths of a millisecond
+    pred, gold, length = on_time_grid([seg(1, 30)], "30000/1001", [seg(0, 1001)])
+    assert (pred, gold, length) == ([seg(1001, 30059)], [seg(0, 30059)], 30060)
+    assert in_time([(1, 30)], "30000/1001", [(0, 1001)])[0] == 29059 / 30060
+
+
+def test_in_time_a_gold_on_the_instants_of_24_fps_needs_exact_fractions():
+    # frames 1-8 at 24 fps are the instants 125/3 to 1000/3 ms
+    assert in_time([(1, 8)], 24, [("125/3", "1000/3")]) == (1.0, 1.0, 1.0)
+    # rounded to whole milliseconds, 42 to 333, the same frames are no longer perfect
+    assert in_time([(1, 8)], 24, [(42, 333)])[0] == 876 / 878
+
+
+def test_in_time_refuses_a_value_that_is_not_exact_and_a_gold_span_backwards():
+    with pytest.raises(ValueError, match="not exact"):
+        on_time_grid([seg(0, 1)], 29.97, [seg(0, 100)])
+    with pytest.raises(ValueError, match="not exact"):
+        on_time_grid([seg(0, 1)], 25, [seg(0, 100.5)])
+    with pytest.raises(ValueError, match="ends before it starts"):
+        on_time_grid([seg(0, 1)], 25, [seg(100, 0)])
+
+
+def test_in_time_an_iou_equal_to_a_threshold_is_not_counted():
+    # frames 0-2 are 0-40 ms: 41 of the 82 ms of the gold, IoU exactly 1/2
+    pred, gold, _ = on_time_grid([seg(0, 2)], 50, [seg(0, 81)])
+    assert segment_counts(pred, gold, thresholds=[0.45, 0.5]).tolist() == [[1, 0, 0], [0, 1, 1]]
+
+
+def test_in_time_the_unit_is_the_millisecond_not_the_frame():
+    # frames 0-9 against 5-14: 5 of 15 frames, but 81 of 281 ms as instants
+    assert global_iou([seg(5, 14)], [seg(0, 9)], 20) == 1 / 3
+    assert in_time([(5, 14)], 50, [(0, 180)])[0] == 81 / 281

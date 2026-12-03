@@ -4,7 +4,9 @@ The DGS side has had `benchmark/predict_dgs_2026.py` plus `score.py` since the
 start; YouTube has only ever been scored inside the training loop, which means a
 finished checkpoint could not be re-scored without retraining. This closes that
 gap, using the same [`../metrics/`](../metrics/) code as everything else, so a
-row here is comparable to a row from either when the decoder is the same.
+row here is comparable to a row of the training loop when the decoder is the same.
+Like the training loop, it computes IoU, `%` and mF1S in frames; `score.py`
+computes those of DGS in time.
 
 The decoder follows the order of every script: `--decode` of this run, then the
 decoder kept in the checkpoint (the one of its training run), then

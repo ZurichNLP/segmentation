@@ -8,12 +8,9 @@ their confidences. Substituting pose-format's same-named helper shifts the model
 input enough to cost ~0.07 frame F1. So the 2023 source is vendored out of git
 and called directly; only the outputs are ours.
 
-Verified against Moryossef & Jiang (2023) on the test split, E1s:
-
-    sign    frame F1 0.6378 (0.63)   accuracy 0.7540 (0.75)   IoU 0.6878 (0.69)
-    phrase  frame F1 0.6615 (0.65)   accuracy 0.8799 (0.88)   IoU 0.8471 (0.82)
-
-and the split loads as 9 documents / 17 videos, matching the paper.
+Checked against Moryossef & Jiang (2023) on the test split: the scores are in
+`README.md`, Reproductions, and the split loads as 9 documents / 17 videos,
+matching the paper.
 
 Data loading is shared with every other model through
 `../datasets/public_dgs_corpus/load.py`, which
@@ -37,7 +34,8 @@ The TFDS folder and the archive are the keys `data.public_dgs_corpus.tfds` and
 `data.public_dgs_corpus.downloads` of the paths file (`../paths.py`).
 
 Output is one JSON per run, holding gold and predicted segments plus frame-level
-BIO labels, consumed by `score.py`.
+BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, from
+`load.whole_ms`), consumed by `score.py`.
 
     conda activate sas2023
     python benchmark/predict_dgs_2023.py --split test --model model_E4s-1.pth
@@ -98,7 +96,9 @@ def to_frames(segments_seconds, fps: float, num_frames: int) -> list[dict]:
     and `segment_IoU` fills `segments_v[start:end + 1]`, so both ends are
     inclusive. This is *not* the mapping `build_bio` uses for the frame-level
     labels, which walks to the first frame at or after the start. The 2023
-    evaluation genuinely uses two different golds; both are reproduced.
+    evaluation genuinely uses two different golds; both are kept in the file. No
+    metric reads these spans: frame F1 reads the `build_bio` labels (`gold_bio`),
+    and `score.py` computes IoU, `%` and mF1S in time, against `gold_ms`.
     """
     out = []
     for segment in segments_seconds:
@@ -157,11 +157,12 @@ def main() -> None:
 
         num_frames = len(item["bio"]["sign"])
         record = {"id": item["id"], "num_frames": num_frames, "fps": FPS,
-                  "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
+                  "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
         for their_name, our_name in LEVELS.items():
             level_probs = probs[their_name][0]
             b, o = thresholds[their_name]
+            record["gold_ms"][our_name] = dgs_data.whole_ms(item["segments"][their_name])
             record["gold"][our_name] = to_frames(item["segments"][their_name], FPS, num_frames)
             record["pred"][our_name] = [
                 {"start": max(0, int(s["start"])), "end": min(num_frames - 1, int(s["end"]))}
