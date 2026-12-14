@@ -324,11 +324,8 @@ def main() -> None:
     started = time.time()
     clips = []
 
-    clip_source = (dgs_data.iter_clips_native(split=args.split)
-                   if native else
-                   dgs_data.iter_clips(split=args.split, fps=args.fps))
-
-    for clip in clip_source:
+    for clip in dgs_data.benchmark_clips(args.split, source=args.source, fps=args.fps,
+                                         phrase=args.phrase):
         pose_data, frame_times = prepare(clip["pose"], clip["fps"], velocity=velocity)
         total_frames = len(pose_data)
         frame_times_ms = frame_times * 1000
@@ -341,19 +338,17 @@ def main() -> None:
         record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
                   "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
-        spans = dgs_data.sign_phrase_spans(clip["sentences"], phrase=args.phrase)
-
         for their_name, our_name in LEVELS.items():
             # float seconds x 1000, not gold_ms: whole ms move some labels a frame (float32 times)
             spans_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                        for s in spans[our_name]]
+                        for s in clip["spans"][our_name]]
             gold_bio = create_bio_from_times(spans_ms, frame_times_ms)
             probs = log_probs[their_name][0].cpu()
 
             # the argmax labels in our ids: what is stored, and what is decoded
             pred_bio = [BIO_2026_TO_OURS.get(int(v), 0) for v in probs.numpy().argmax(axis=1)]
 
-            record["gold_ms"][our_name] = whole_ms(spans[our_name])
+            record["gold_ms"][our_name] = whole_ms(clip["spans"][our_name])
             record["gold"][our_name] = bio_labels_to_segments(torch.from_numpy(gold_bio.astype(np.int64)))
             record["pred"][our_name] = decoder.decode(pred_bio)
             record["gold_bio"][our_name] = rle([BIO_2026_TO_OURS.get(int(v), 0) for v in gold_bio])

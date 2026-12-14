@@ -431,3 +431,23 @@ def iter_clips_native(split: str = "test", backup: str | None = None,
             pose = Pose.read(f)
         yield {"id": spec["id"], "pose": pose, "fps": spec["fps"],
                "sentences": spec["sentences"]}
+
+
+def benchmark_clips(split: str, source: str = "native", fps: int = AVAILABLE_FPS,
+                    phrase: str = "glosses"):
+    """Yield the clips of a split with their gold spans, as a prediction script reads them.
+
+    Keys: `id`, `pose`, `fps`, and `spans`: the sign and phrase spans of
+    `sign_phrase_spans(sentences, phrase)`, in seconds. `source="native"` reads the
+    50fps originals (`iter_clips_native`), `source="tfds"` the TFDS build at `fps`
+    (`iter_clips`).
+    """
+    if source == "native":
+        clips = iter_clips_native(split=split)
+    elif source == "tfds":
+        clips = iter_clips(split=split, fps=fps)
+    else:
+        raise ValueError(f"source must be 'native' or 'tfds', got {source!r}")
+    for clip in clips:
+        yield {"id": clip["id"], "pose": clip["pose"], "fps": clip["fps"],
+               "spans": sign_phrase_spans(clip["sentences"], phrase=phrase)}
