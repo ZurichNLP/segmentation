@@ -30,6 +30,8 @@ from pathlib import Path
 
 import paths
 
+from datasets.splits import hash_pick
+
 # inside the corpus folder
 POSE_FOLDER = "mediapipe"
 SUBTITLE_FOLDER = "subtitles"
@@ -209,23 +211,12 @@ def dev_ids(index: dict, per_language: int = DEV_PER_LANGUAGE) -> set[str]:
     A hash split would follow the corpus distribution, which is 42% ASL — so
     in-domain validation would mostly measure ASL. Taking a fixed number per
     language instead means the selection metric reflects all 56 languages.
-    Selection within a language is by hash, so membership never depends on file
-    order, and `???` is treated as its own group rather than discarded.
+    Selection within a language is by hash (`hash_pick`), so membership never
+    depends on file order, and `???` is treated as its own group rather than
+    discarded.
     """
-    import hashlib
-    from collections import defaultdict
-
-    by_language: dict[str, list[str]] = defaultdict(list)
     lang = languages()
-    for vid in index:
-        by_language[lang.get(vid, "???")].append(vid)
-
-    chosen = set()
-    for code, vids in sorted(by_language.items()):
-        ordered = sorted(vids, key=lambda v: hashlib.sha256(
-            f"ytsl25_{v}".encode()).hexdigest())
-        chosen.update(ordered[:per_language])
-    return chosen
+    return hash_pick(index, lambda vid: lang.get(vid, "???"), per_language, "ytsl25_")
 
 
 def clip_specs(split: str = "train", per_language: int = DEV_PER_LANGUAGE,
