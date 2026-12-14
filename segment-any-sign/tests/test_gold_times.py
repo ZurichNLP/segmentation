@@ -1,6 +1,6 @@
 """The gold spans of a prediction file in whole milliseconds (`gold_ms`).
 
-`load.whole_ms`, which writes them; every committed prediction file, whose gold in
+`metrics.whole_ms`, which writes them; every committed prediction file, whose gold in
 frames they must give; and a perfect model scored in time on the validation gold.
 
 Run from `segment-any-sign/`:
