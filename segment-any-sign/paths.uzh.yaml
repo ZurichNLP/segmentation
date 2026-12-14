@@ -28,11 +28,11 @@ outputs:
 
 data:
   public_dgs_corpus:
-    tfds: /shares/iict-sp2.ebling.cl.uzh/common/tensorflow_datasets
+    tfds: /shares/sign-language.ebling.cl.uzh/tensorflow_datasets
     downloads: /shares/iict-sp2.ebling.cl.uzh/zifjia/backups/tensorflow_datasets_2/downloads
   youtube_sl25:
-    root: /shares/iict-sp2.ebling.cl.uzh/common/YouTube-SL-25_VGG
-    videos: /shares/iict-sp2.ebling.cl.uzh/common/YouTube-SL-25_Colin_Leong
+    root: /shares/sign-language.ebling.cl.uzh/YouTube-SL-25_VGG
+    videos: /shares/sign-language.ebling.cl.uzh/YouTube-SL-25_Colin_Leong
   ncslgr:
     root: /shares/sign-language.ebling.cl.uzh/NCSLGR
   signsuisse:
@@ -44,4 +44,4 @@ data:
     root: /shares/iict-sp2.ebling.cl.uzh/common/How2Sign
     parsign_cache: /shares/sign-language.ebling.cl.uzh/cache-dataset-parsign/How2Sign/how2sign
   mediapi_skel:
-    tfds: /shares/iict-sp2.ebling.cl.uzh/common/tensorflow_datasets
+    tfds: /shares/sign-language.ebling.cl.uzh/tensorflow_datasets
