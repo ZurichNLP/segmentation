@@ -14,8 +14,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 from benchmark.score import score_clip
-from datasets.public_dgs_corpus.load import whole_ms
-from metrics import aggregate
+from metrics import aggregate, whole_ms
 
 from tests.project_files import ROOT
 from tests.test_locations import UPSTREAM, needs

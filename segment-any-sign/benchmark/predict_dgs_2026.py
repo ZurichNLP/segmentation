@@ -64,7 +64,7 @@ Two conventions are translated on the way out:
     instead; the two differ by at most a frame. No metric reads them: frame F1
     reads the gold labels (`gold_bio`), and `score.py` computes IoU, `%` and mF1S
     in time, against the gold spans as annotated, in whole milliseconds, which each
-    clip also keeps (`gold_ms`, from `load.whole_ms`). See `README.md`.
+    clip also keeps (`gold_ms`, from `metrics.whole_ms`). See `README.md`.
   * Gold phrases. Upstream takes a phrase to be the annotated sentence; v2023
     takes it to be the extent of that sentence's glosses. **We score against the
     gloss extent** (`--phrase glosses`, the default) so the benchmark's phrase
@@ -95,7 +95,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import choose_decoder, decoder_names  # noqa: E402
+from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 
 # upstream 2026 ids -> ours. UNK has no counterpart; it only appears as batch
 # padding, which cannot happen at batch size 1.
@@ -353,7 +353,7 @@ def main() -> None:
             # the argmax labels in our ids: what is stored, and what is decoded
             pred_bio = [BIO_2026_TO_OURS.get(int(v), 0) for v in probs.numpy().argmax(axis=1)]
 
-            record["gold_ms"][our_name] = dgs_data.whole_ms(spans[our_name])
+            record["gold_ms"][our_name] = whole_ms(spans[our_name])
             record["gold"][our_name] = bio_labels_to_segments(torch.from_numpy(gold_bio.astype(np.int64)))
             record["pred"][our_name] = decoder.decode(pred_bio)
             record["gold_bio"][our_name] = rle([BIO_2026_TO_OURS.get(int(v), 0) for v in gold_bio])
