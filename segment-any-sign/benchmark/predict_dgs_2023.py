@@ -35,7 +35,7 @@ The TFDS folder and the archive are the keys `data.public_dgs_corpus.tfds` and
 
 Output is one JSON per run, holding gold and predicted segments plus frame-level
 BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, from
-`load.whole_ms`), consumed by `score.py`.
+`metrics.whole_ms`), consumed by `score.py`.
 
     conda activate sas2023
     python benchmark/predict_dgs_2023.py --split test --model model_E4s-1.pth
@@ -56,6 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
+from metrics import whole_ms
 
 CACHE = dgs_data.CACHE
 
@@ -162,7 +163,7 @@ def main() -> None:
         for their_name, our_name in LEVELS.items():
             level_probs = probs[their_name][0]
             b, o = thresholds[their_name]
-            record["gold_ms"][our_name] = dgs_data.whole_ms(item["segments"][their_name])
+            record["gold_ms"][our_name] = whole_ms(item["segments"][their_name])
             record["gold"][our_name] = to_frames(item["segments"][their_name], FPS, num_frames)
             record["pred"][our_name] = [
                 {"start": max(0, int(s["start"])), "end": min(num_frames - 1, int(s["end"]))}

@@ -19,9 +19,10 @@ Not carried over: upstream `segment_f1` was `(p*r)/(p+r)`, half of an F1;
 A **segment** is `{"start": int, "end": int}` in frames, both bounds inclusive.
 BIO labels are `0 = O`, `1 = B`, `2 = I`.
 
-The benchmark computes IoU, `%` and mF1S in time: `on_time_grid` puts predicted
-frames and the gold in milliseconds on one grid of integers, and the functions
-below are applied to that grid unchanged (README.md, "In time").
+The benchmark computes IoU, `%` and mF1S in time: `whole_ms` gives the gold in the
+whole milliseconds of the annotation, `on_time_grid` puts predicted frames and that
+gold on one grid of integers, and the functions below are applied to that grid
+unchanged (README.md, "In time").
 """
 
 from __future__ import annotations
@@ -235,6 +236,29 @@ def segment_percentage(segments: Sequence[Segment],
     if len(segments_gold) == 0:
         return 1.0 if len(segments) == 0 else float(len(segments))
     return len(segments) / len(segments_gold)
+
+
+def whole_ms(spans) -> list[dict]:
+    """Gold spans in seconds, as whole milliseconds: `{"start": ms, "end": ms}`.
+
+    The spans of `sign_phrase_spans`, and those of the v2023 dataset, are the ELAN
+    times of the annotation divided by 1000. This gives back those whole
+    milliseconds, in the same order, a span annotated twice kept twice. A bound
+    that is not a whole millisecond stops with an error: it is never rounded.
+    """
+    # shortcut: whole milliseconds only, which every DGS bound is (ELAN keeps whole
+    # milliseconds); an annotation made on the frame instants of a 24 fps video has
+    # bounds with decimals, and `whole_ms` and its loader need exact fractions instead
+    out = []
+    for span in spans:
+        bounds = []
+        for key in ("start_time", "end_time"):
+            ms = round(span[key] * 1000)
+            if ms / 1000 != span[key]:
+                raise ValueError(f"{key} {span[key]!r} s is not a whole number of milliseconds")
+            bounds.append(ms)
+        out.append({"start": bounds[0], "end": bounds[1]})
+    return out
 
 
 def _exact(value, what: str) -> Fraction:

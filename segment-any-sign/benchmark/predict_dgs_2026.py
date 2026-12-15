@@ -64,7 +64,7 @@ Two conventions are translated on the way out:
     instead; the two differ by at most a frame. No metric reads them: frame F1
     reads the gold labels (`gold_bio`), and `score.py` computes IoU, `%` and mF1S
     in time, against the gold spans as annotated, in whole milliseconds, which each
-    clip also keeps (`gold_ms`, from `load.whole_ms`). See `README.md`.
+    clip also keeps (`gold_ms`, from `metrics.whole_ms`). See `README.md`.
   * Gold phrases. Upstream takes a phrase to be the annotated sentence; v2023
     takes it to be the extent of that sentence's glosses. **We score against the
     gloss extent** (`--phrase glosses`, the default) so the benchmark's phrase
@@ -95,7 +95,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import choose_decoder, decoder_names  # noqa: E402
+from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 
 # upstream 2026 ids -> ours. UNK has no counterpart; it only appears as batch
 # padding, which cannot happen at batch size 1.
@@ -324,11 +324,8 @@ def main() -> None:
     started = time.time()
     clips = []
 
-    clip_source = (dgs_data.iter_clips_native(split=args.split)
-                   if native else
-                   dgs_data.iter_clips(split=args.split, fps=args.fps))
-
-    for clip in clip_source:
+    for clip in dgs_data.benchmark_clips(args.split, source=args.source, fps=args.fps,
+                                         phrase=args.phrase):
         pose_data, frame_times = prepare(clip["pose"], clip["fps"], velocity=velocity)
         total_frames = len(pose_data)
         frame_times_ms = frame_times * 1000
@@ -341,19 +338,17 @@ def main() -> None:
         record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
                   "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
-        spans = dgs_data.sign_phrase_spans(clip["sentences"], phrase=args.phrase)
-
         for their_name, our_name in LEVELS.items():
             # float seconds x 1000, not gold_ms: whole ms move some labels a frame (float32 times)
             spans_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                        for s in spans[our_name]]
+                        for s in clip["spans"][our_name]]
             gold_bio = create_bio_from_times(spans_ms, frame_times_ms)
             probs = log_probs[their_name][0].cpu()
 
             # the argmax labels in our ids: what is stored, and what is decoded
             pred_bio = [BIO_2026_TO_OURS.get(int(v), 0) for v in probs.numpy().argmax(axis=1)]
 
-            record["gold_ms"][our_name] = dgs_data.whole_ms(spans[our_name])
+            record["gold_ms"][our_name] = whole_ms(clip["spans"][our_name])
             record["gold"][our_name] = bio_labels_to_segments(torch.from_numpy(gold_bio.astype(np.int64)))
             record["pred"][our_name] = decoder.decode(pred_bio)
             record["gold_bio"][our_name] = rle([BIO_2026_TO_OURS.get(int(v), 0) for v in gold_bio])

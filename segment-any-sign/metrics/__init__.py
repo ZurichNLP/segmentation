@@ -26,6 +26,7 @@ from metrics.segmentation import (
     segment_counts,
     segment_percentage,
     segments_to_bio,
+    whole_ms,
 )
 
 __all__ = [
@@ -52,4 +53,5 @@ __all__ = [
     "segment_counts",
     "segment_percentage",
     "segments_to_bio",
+    "whole_ms",
 ]

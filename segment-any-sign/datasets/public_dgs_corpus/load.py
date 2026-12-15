@@ -12,13 +12,17 @@ is vendored out of git into `.cache/v2023_src/` and patched only for imports; se
 `../../benchmark/predict_dgs_2023.py` for why the original code is driven
 rather than rewritten.
 
-Two entry points, split by how much processing the caller wants:
+Three entry points, split by how much processing the caller wants:
 
   * `vendored()` returns the patched v2023 `data` module, for the 2023 model,
     which needs that pipeline end to end.
-  * `iter_clips()` returns raw `Pose` objects plus gold spans **in seconds**,
-    stopping before any model-specific preprocessing. That is the entry point for
-    the 2026 model and anything after it.
+  * `benchmark_clips()` yields raw `Pose` objects with the sign and phrase spans
+    of `sign_phrase_spans`, **in seconds**, stopping before any model-specific
+    preprocessing. The 2026 script enters through it; it reads the 50fps
+    originals (`iter_clips_native`) or the TFDS build (`iter_clips`).
+  * `clip_specs_native()` yields each clip's pose file, frame rate, frame count
+    and sentences without decoding a pose, for training, which reads its windows
+    itself.
 
 Gold spans stay in seconds here on purpose. Each model converts them to frames
 using its own protocol — v2023 floors both bounds, the 2026 code walks frame
@@ -27,8 +31,8 @@ the other model would break the reproduction it is meant to be checked against, 
 the conversion is left to the caller and documented in `../../benchmark/README.md`.
 The frames serve each model's labels and its frame F1. IoU, `%` and mF1S are
 computed in time against one gold for every model: the spans in the whole
-milliseconds the annotation has them in (`whole_ms`), which every prediction file
-keeps beside its frames, as `gold_ms`.
+milliseconds the annotation has them in (`metrics.whole_ms`), which every
+prediction file keeps beside its frames, as `gold_ms`.
 
 Both folders come from the paths file: `data.public_dgs_corpus.tfds`, and
 `data.public_dgs_corpus.downloads` for the download archive. The TFDS records
@@ -239,29 +243,6 @@ def sign_phrase_spans(sentences, phrase: str = "sentence") -> dict:
     return {"sign": signs, "phrase": phrases}
 
 
-def whole_ms(spans) -> list[dict]:
-    """Gold spans in seconds, as whole milliseconds: `{"start": ms, "end": ms}`.
-
-    The spans of `sign_phrase_spans`, and those of the v2023 dataset, are the ELAN
-    times of the annotation divided by 1000. This gives back those whole
-    milliseconds, in the same order, a span annotated twice kept twice. A bound
-    that is not a whole millisecond stops with an error: it is never rounded.
-    """
-    # shortcut: whole milliseconds only, which every DGS bound is (ELAN keeps whole
-    # milliseconds); an annotation made on the frame instants of a 24 fps video has
-    # bounds with decimals, and its loader needs exact fractions instead
-    out = []
-    for span in spans:
-        bounds = []
-        for key in ("start_time", "end_time"):
-            ms = round(span[key] * 1000)
-            if ms / 1000 != span[key]:
-                raise ValueError(f"{key} {span[key]!r} s is not a whole number of milliseconds")
-            bounds.append(ms)
-        out.append({"start": bounds[0], "end": bounds[1]})
-    return out
-
-
 # -- native source: the archived .pose downloads ------------------------------
 #
 # The TFDS build downsampled poses to 25fps when it was made, and that is baked
@@ -454,3 +435,22 @@ def iter_clips_native(split: str = "test", backup: str | None = None,
             pose = Pose.read(f)
         yield {"id": spec["id"], "pose": pose, "fps": spec["fps"],
                "sentences": spec["sentences"]}
+
+
+def benchmark_clips(split: str, source: str, fps: int, phrase: str):
+    """Yield the clips of a split with their gold spans, as a prediction script reads them.
+
+    Keys: `id`, `pose`, `fps`, and `spans`: the sign and phrase spans of
+    `sign_phrase_spans(sentences, phrase)`, in seconds. `source="native"` reads the
+    50fps originals (`iter_clips_native`), `source="tfds"` the TFDS build at `fps`
+    (`iter_clips`).
+    """
+    if source == "native":
+        clips = iter_clips_native(split=split)
+    elif source == "tfds":
+        clips = iter_clips(split=split, fps=fps)
+    else:
+        raise ValueError(f"source must be 'native' or 'tfds', got {source!r}")
+    for clip in clips:
+        yield {"id": clip["id"], "pose": clip["pose"], "fps": clip["fps"],
+               "spans": sign_phrase_spans(clip["sentences"], phrase=phrase)}

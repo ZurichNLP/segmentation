@@ -1,6 +1,6 @@
 """The gold spans of a prediction file in whole milliseconds (`gold_ms`).
 
-`load.whole_ms`, which writes them; every committed prediction file, whose gold in
+`metrics.whole_ms`, which writes them; every committed prediction file, whose gold in
 frames they must give; and a perfect model scored in time on the validation gold.
 
 Run from `segment-any-sign/`:
@@ -14,8 +14,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 from benchmark.score import score_clip
-from datasets.public_dgs_corpus.load import whole_ms
-from metrics import aggregate
+from metrics import aggregate, whole_ms
 
 from tests.project_files import ROOT
 from tests.test_locations import UPSTREAM, needs
