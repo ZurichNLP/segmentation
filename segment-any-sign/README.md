@@ -60,7 +60,7 @@ Datasets with *timed* gloss annotations, to be curated in [`datasets/`](datasets
 
 - Public DGS Corpus
 - BSL Corpus (TODO: download or crawl the videos)
-- Signsuisse (DSGS; TODO: gloss-level annotation @agoehring)
+- Signsuisse (DSGS): 500 example sentences annotated at sign level (`SIGN_MANUAL`), used for zero-shot evaluation.
 - NCSLGR (ASL)
 - More to be researched, as part of an initial literature review phase
 

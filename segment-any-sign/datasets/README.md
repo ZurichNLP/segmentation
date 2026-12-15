@@ -4,14 +4,14 @@ One folder per corpus, each with an `explore.py` and a generated `explore.md`. R
 
 A corpus used by the benchmark also gets a `load.py`: **one clip list, one set of gold annotations, shared by every model.** [`public_dgs_corpus/load.py`](public_dgs_corpus/load.py) and [`signsuisse/load.py`](signsuisse/load.py) are the two so far. [`youtube_sl25/load.py`](youtube_sl25/load.py) does the same for the corpus used for pretraining, which has no notebook here; see [`../experiments/`](../experiments/). Models differ in how they preprocess a pose before it enters the network — that part lives in [`../benchmark/`](../benchmark/) — but never in which clips they see or what they are scored against. [`splits.py`](splits.py) holds `hash_pick`, which picks a fixed number of ids from each group, in hash order, for any loader; the YouTube-SL-25 dev set and the SignSuisse validation set are picked with it.
 
-The benchmark needs **per-sign boundaries** and **poses**. Only the Public DGS Corpus has both today; every other corpus is missing exactly one thing.
+The benchmark needs **per-sign boundaries** and **poses**. The Public DGS Corpus and SignSuisse have both today; every other corpus is missing exactly one thing.
 
 | dataset | language | sign-level gold | poses | status |
 |---|---|---|---|---|
 | [public_dgs_corpus](public_dgs_corpus/) | DGS | ✅ 350,168 glosses | ✅ 50fps archive + 25fps TFDS | **benchmarked** |
 | [ncslgr](ncslgr/) | ASL | ⚠️ 3 files only — 157 utterances, 1,350 glosses | ❌ | needs a DAI account for the remaining XML (published corpus is 1,887 utterances / 11,854 glosses), then pose extraction from the 2,636 local videos |
 | [bsl_corpus](bsl_corpus/) | BSL | ✅ subset, 6,879 segments, 6.2 h | ❌ no video | awaiting 239 video files from UCL |
-| [signsuisse](signsuisse/) | DSGS | ❌ not annotated | ✅ on the share | gloss annotation of the 500 prepared ELAN clips |
+| [signsuisse](signsuisse/) | DSGS | ✅ 500 example sentences, 3,657 signs, one annotator per clip (JV 250, ME 250) | ✅ on the share | benchmarked zero-shot: 100 validation clips, 400 test |
 | [how2sign](how2sign/) | ASL | ❌ sentence-timed only, unreleased | ❌ | no per-sign timings exist; phrase level only |
 | [mediapi_skel](mediapi_skel/) | LSF | ❌ none | ✅ skeletons | no glosses at all; phrase/subtitle level only |
 
