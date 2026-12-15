@@ -1,4 +1,4 @@
-"""Run the 2023 segmentation model over a Public DGS Corpus split.
+"""Run the 2023 segmentation model over a split of a benchmark dataset.
 
 **Drives the original v2023 code**, rather than reimplementing its pipeline.
 Reproducing the published numbers turned out to depend on details that are easy
@@ -33,6 +33,20 @@ Three patches are applied, none of which touch behaviour:
 The TFDS folder and the archive are the keys `data.public_dgs_corpus.tfds` and
 `data.public_dgs_corpus.downloads` of the paths file (`../paths.py`).
 
+**Another dataset.** `--dataset` takes the names of `datasets.BENCHMARK`, as
+`predict_2026.py` does: `dgs_corpus`, the default, is read from the TFDS build as
+above. Another dataset has no TFDS build, so its clips come from `benchmark_clips`
+of its loader, and each pose goes through the vendored `process_datum`, the step
+`get_tfds_dataset` applies to every TFDS record, on the clip's own arrays and pose
+header. `process_datum` casts the rate to an int, so the clip's exact rate is set on
+the pose after it, and the gold in frames (`to_frames`) is at that rate too. v2023's
+`PoseSegmentsDataset` then makes the model input and the labels as for DGS. It
+takes the signs in groups and makes a phrase of each group, from its first sign to
+its last; a clip whose loader gives no phrase spans has its signs as one group, and
+the phrase that group makes is removed: no phrase spans, phrase labels all O. The
+file names the loader's folder under `dataset`, keeps each clip's rate as the
+loader gives it (for SignSuisse an int or `"p/q"`), and its `group`.
+
 Output is one JSON per run, holding gold and predicted segments plus frame-level
 BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, from
 `metrics.whole_ms`), consumed by `score.py`.
@@ -44,10 +58,12 @@ BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, f
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import math
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -55,6 +71,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
+from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 from metrics import whole_ms
 
@@ -110,9 +127,35 @@ def to_frames(segments_seconds, fps: float, num_frames: int) -> list[dict]:
     return out
 
 
+def v2023_datum(clip: dict) -> dict:
+    """A clip of a loader as v2023's `PoseSegmentsDataset` takes it.
+
+    The pose goes through the vendored `process_datum` as `get_tfds_dataset` calls it
+    on a TFDS record, with the clip's own arrays, rate and header, and then gets the
+    clip's exact rate back. The sign spans are one group; a clip without them has
+    none. Call after `dgs_data.vendored()`, which makes the vendored modules importable.
+    """
+    import tensorflow as tf
+    import tfds_dataset
+    from pose_utils import pose_normalization_info
+
+    pose = clip["pose"]
+    datum = {"id": tf.constant(clip["id"]),
+             "pose": {"fps": tf.constant(pose.body.fps), "data": tf.constant(np.ma.getdata(pose.body.data)),
+                      "conf": tf.constant(pose.body.confidence)}}
+    processed = tfds_dataset.process_datum(datum, pose.header, pose_normalization_info(pose.header),
+                                           COMPONENTS)["pose"]
+    processed.body.fps = float(Fraction(clip["fps"]))   # process_datum keeps int(fps)
+    signs = clip["spans"]["sign"]
+    return {"id": clip["id"], "pose": processed, "segments": [signs] if signs else []}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", default="dgs_corpus", choices=sorted(BENCHMARK),
+                        help="the benchmark dataset, by its name in datasets.BENCHMARK "
+                             "(default: dgs_corpus)")
     parser.add_argument("--split", default="test", choices=["train", "validation", "test"])
     parser.add_argument("--model", default="model_E4s-1.pth",
                         choices=["model_E1s-1.pth", "model_E4s-1.pth", "model.pth"])
@@ -130,20 +173,30 @@ def main() -> None:
 
     is_e4 = "E4" in args.model  # E4 variants add optical flow + 3D hand normalisation
     tag = args.model.replace("model_", "").replace(".pth", "")
+    name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
-                            f"dgs_{args.split}_2023_{tag}.json")
+                            f"{name}_{args.split}_2023_{tag}.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    print(f"dataset      {args.dataset}  (datasets/{BENCHMARK[args.dataset]})")
     print(f"model        {args.model} (optical flow + hand norm: {is_e4})")
     print(f"sign b/o     {args.sign_b:g} / {args.sign_o:g}")
     print(f"phrase b/o   {args.phrase_b:g} / {args.phrase_o:g}\n")
 
     started = time.time()
-    dataset = v2023.get_dataset(name="dgs_corpus", poses="holistic", fps=FPS,
-                                split=args.split, components=COMPONENTS,
-                                data_dir=str(paths.data("public_dgs_corpus.tfds")),
-                                hand_normalization=is_e4, optical_flow=is_e4,
-                                classes="bio")
+    if args.dataset == "dgs_corpus":
+        by_id = {}
+        dataset = v2023.get_dataset(name="dgs_corpus", poses="holistic", fps=FPS,
+                                    split=args.split, components=COMPONENTS,
+                                    data_dir=str(paths.data("public_dgs_corpus.tfds")),
+                                    hand_normalization=is_e4, optical_flow=is_e4,
+                                    classes="bio")
+    else:
+        loader = importlib.import_module(f"datasets.{BENCHMARK[args.dataset]}.load")
+        by_id = {clip["id"]: clip for clip in loader.benchmark_clips(args.split)}
+        dataset = v2023.PoseSegmentsDataset([v2023_datum(clip) for clip in by_id.values()],
+                                            hand_normalization=is_e4, optical_flow=is_e4,
+                                            classes="bio")
 
     model = torch.jit.load(str(CACHE / "v2023" / args.model))
     model.eval()
@@ -156,15 +209,25 @@ def main() -> None:
         with torch.no_grad():
             probs = model(item["pose"]["data"].unsqueeze(0))
 
+        # a DGS item comes from the TFDS build at FPS; a clip of a loader keeps its rate
+        clip = by_id.get(item["id"])
+        fps = clip["fps"] if clip else FPS
+        if clip and not clip["spans"]["phrase"]:
+            # the phrase PoseSegmentsDataset made of the group of signs: no phrase gold
+            item["segments"]["sentence"] = []
+            item["bio"]["sentence"] = torch.zeros_like(item["bio"]["sentence"])
+
         num_frames = len(item["bio"]["sign"])
-        record = {"id": item["id"], "num_frames": num_frames, "fps": FPS,
+        record = {"id": item["id"], "num_frames": num_frames, "fps": fps,
+                  **({"group": clip["group"]} if clip and "group" in clip else {}),
                   "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
         for their_name, our_name in LEVELS.items():
             level_probs = probs[their_name][0]
             b, o = thresholds[their_name]
             record["gold_ms"][our_name] = whole_ms(item["segments"][their_name])
-            record["gold"][our_name] = to_frames(item["segments"][their_name], FPS, num_frames)
+            record["gold"][our_name] = to_frames(item["segments"][their_name], float(Fraction(fps)),
+                                                 num_frames)
             record["pred"][our_name] = [
                 {"start": max(0, int(s["start"])), "end": min(num_frames - 1, int(s["end"]))}
                 for s in probs_to_segments(level_probs, b, o)
@@ -182,7 +245,7 @@ def main() -> None:
               f"({time.time() - started:.0f}s)", flush=True)
 
     out_path.write_text(json.dumps({
-        "dataset": "public_dgs_corpus", "split": args.split,
+        "dataset": BENCHMARK[args.dataset], "split": args.split,
         "model": f"2023 {tag}", "checkpoint": args.model,
         "thresholds": {"sign": [args.sign_b, args.sign_o],
                        "phrase": [args.phrase_b, args.phrase_o]},

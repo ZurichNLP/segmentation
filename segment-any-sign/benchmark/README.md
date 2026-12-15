@@ -30,7 +30,7 @@ python benchmark/predict_2026.py --split test
 python benchmark/score.py benchmark/predictions/*.json
 ```
 
-`--dataset signsuisse` makes `predict_2026.py` predict the SignSuisse (DSGS) clips of [`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py) instead of the Public DGS Corpus, `dgs_corpus`, the default: `--dataset` takes the names of `BENCHMARK` in [`../datasets/__init__.py`](../datasets/__init__.py). The options of the DGS clips, `--source`, `--fps` and `--phrase`, are refused with another dataset.
+`--dataset signsuisse` makes `predict_2026.py` and `predict_2023.py` predict the SignSuisse (DSGS) clips of [`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py) instead of the Public DGS Corpus, `dgs_corpus`, the default: `--dataset` takes the names of `BENCHMARK` in [`../datasets/__init__.py`](../datasets/__init__.py). The options of the DGS clips of `predict_2026.py`, `--source`, `--fps` and `--phrase`, are refused with another dataset.
 
 `predict_2026.py` decodes with the decoder named by `--decode`, else with the one kept in the checkpoint (a checkpoint of ours keeps the decoder of its training run), else with `b-honouring`. The shipped model, which is what runs without `--model`, keeps no decoder, since its `config.json` is upstream's: the script takes `b-ignoring` for it, the decoder it ships with. The prediction file names its decoder under `decode`.
 
@@ -121,6 +121,7 @@ IoU is compared against the tuned-decoding rows (E1s\*/E4s\*), which is what we 
 - **Frame F1 compares argmax of raw probabilities against `build_bio` labels**, never decoded segments.
 - Its macro F1 passes **no label set**, averaging only over present classes; `score.py` passes `labels=None` to match.
 - `<cmdp:Task>Joke</cmdp:Task>` documents are dropped, taking the test split from 10 documents to 9.
+- **Another dataset than DGS has no TFDS build**: each pose goes through the vendored `process_datum`, the step the TFDS route applies to every record, and gets the clip's exact rate back, which that step casts to an int. v2023's dataset makes a phrase of each group of signs, so a clip without phrase gold, as every SignSuisse clip, has that phrase removed (the script's docstring).
 
 ### The 2026 model (unconfirmed)
 
