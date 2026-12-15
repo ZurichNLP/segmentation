@@ -12,13 +12,17 @@ is vendored out of git into `.cache/v2023_src/` and patched only for imports; se
 `../../benchmark/predict_dgs_2023.py` for why the original code is driven
 rather than rewritten.
 
-Two entry points, split by how much processing the caller wants:
+Three entry points, split by how much processing the caller wants:
 
   * `vendored()` returns the patched v2023 `data` module, for the 2023 model,
     which needs that pipeline end to end.
-  * `iter_clips()` returns raw `Pose` objects plus gold spans **in seconds**,
-    stopping before any model-specific preprocessing. That is the entry point for
-    the 2026 model and anything after it.
+  * `benchmark_clips()` yields raw `Pose` objects with the sign and phrase spans
+    of `sign_phrase_spans`, **in seconds**, stopping before any model-specific
+    preprocessing. The 2026 script enters through it; it reads the 50fps
+    originals (`iter_clips_native`) or the TFDS build (`iter_clips`).
+  * `clip_specs_native()` yields each clip's pose file, frame rate, frame count
+    and sentences without decoding a pose, for training, which reads its windows
+    itself.
 
 Gold spans stay in seconds here on purpose. Each model converts them to frames
 using its own protocol — v2023 floors both bounds, the 2026 code walks frame

@@ -248,7 +248,7 @@ def whole_ms(spans) -> list[dict]:
     """
     # shortcut: whole milliseconds only, which every DGS bound is (ELAN keeps whole
     # milliseconds); an annotation made on the frame instants of a 24 fps video has
-    # bounds with decimals, and its loader needs exact fractions instead
+    # bounds with decimals, and `whole_ms` and its loader need exact fractions instead
     out = []
     for span in spans:
         bounds = []

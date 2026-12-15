@@ -41,7 +41,7 @@ def test_the_order_of_the_ids_does_not_matter():
         assert hash_pick(ids, group, 2, "s_") == {"a4", "a1", "b1", "b2"}
 
 
-def test_youtube_dev_ids_are_the_ids_picked_before_hash_pick(monkeypatch):
+def test_youtube_dev_ids_take_each_language_in_sha256_order(monkeypatch):
     from datasets.youtube_sl25 import load as yt
 
     # nine made-up videos; vid_i is not in the metadata, so it joins vid_f in "???"
@@ -49,7 +49,8 @@ def test_youtube_dev_ids_are_the_ids_picked_before_hash_pick(monkeypatch):
     languages = {"vid_a": "ase", "vid_b": "ase", "vid_c": "ase", "vid_d": "gsg", "vid_e": "gsg",
                  "vid_f": "???", "vid_g": "bfi", "vid_h": "bfi"}
     monkeypatch.setattr(yt, "languages", lambda: languages)
-    # the ids that dev_ids gave at the parent of the commit that introduced hash_pick
+    # the ids of each language are taken in the order of sha256("ytsl25_" + id);
+    # vid_i joins vid_f in "???"
     assert yt.dev_ids(index, 1) == {"vid_c", "vid_e", "vid_g", "vid_i"}
     assert yt.dev_ids(index, 2) == {"vid_b", "vid_c", "vid_d", "vid_e", "vid_f", "vid_g",
                                     "vid_h", "vid_i"}
