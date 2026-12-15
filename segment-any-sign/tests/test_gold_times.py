@@ -65,7 +65,7 @@ def test_gold_ms_gives_the_gold_in_frames_of_a_file_of_predict_2026(path):
 
     for clip in json.loads(path.read_text())["clips"]:
         # the frame times of predict_2026.prepare, in ms
-        frame_times_ms = (np.arange(clip["num_frames"], dtype=np.float32) / clip["fps"]) * 1000
+        frame_times_ms = (np.arange(clip["num_frames"], dtype=np.float32) / float(Fraction(clip["fps"]))) * 1000
         for level, spans in clip["gold_ms"].items():
             # in ms as the script gives them: seconds times 1000
             bio = create_bio_from_times([{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
@@ -80,7 +80,7 @@ def test_gold_ms_gives_the_gold_segments_of_a_file_of_predict_2023(path):
 
     for clip in json.loads(path.read_text())["clips"]:
         for level, spans in clip["gold_ms"].items():
-            assert to_frames(seconds(spans), clip["fps"], clip["num_frames"]) == clip["gold"][level]
+            assert to_frames(seconds(spans), float(Fraction(clip["fps"])), clip["num_frames"]) == clip["gold"][level]
 
 
 # --- a perfect model, in time, on the validation gold ---------------------------

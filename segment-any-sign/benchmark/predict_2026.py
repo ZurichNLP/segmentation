@@ -1,12 +1,20 @@
-"""Run the 2026 segmentation model over a Public DGS Corpus split.
+"""Run the 2026 segmentation model over a split of a benchmark dataset.
 
 Model: https://github.com/sign-language-processing/segmentation/blob/main/dist/2026/README.md
 
 Stage 1 of 2, writing the same prediction JSON `score.py` already reads, so the
 2026 model lands in the same table as the 2023 one with no new scoring code.
 
-Data comes from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) — the same clips, filters and gold
-annotations the 2023 run uses. Everything below that is the 2026 model's own:
+Data comes from the loader of the dataset named by `--dataset`, by its name in
+`datasets.BENCHMARK` ([`../datasets/__init__.py`](../datasets/__init__.py)):
+`dgs_corpus`, the default, is the Public DGS Corpus of
+[`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py), and
+`signsuisse` the DSGS clips of [`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py)
+— the same clips, filters and gold annotations the 2023 run uses. The file names
+the loader's folder under `dataset`. A clip's frame rate is kept in the file as the
+loader gives it, which for SignSuisse is the exact rate of its video, an int or a
+string `"p/q"`; the model's frame times take it as a float. Everything below that is
+the 2026 model's own:
 
   * **Preprocessing** mirrors `sign_language_segmentation.datasets.common
     .load_and_augment` with `split != TRAIN`: `preprocess_pose` (body and hands
@@ -77,6 +85,8 @@ original **50fps**, which is both what this model publishes numbers at and the
 format its own loader reads. `--source tfds` serves the same clips from the TFDS
 build instead, but that build baked in a 25fps downsample, so it costs the model
 real accuracy. The clip list and gold annotations are identical either way.
+`--source`, `--fps` and `--phrase` choose among the DGS clips and their gold, and are
+refused with another dataset, which offers no such choice.
 
     conda activate sas
     python benchmark/predict_2026.py --split test
@@ -85,15 +95,18 @@ real accuracy. The clip list and gold annotations are identical either way.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 
@@ -102,6 +115,10 @@ from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 BIO_2026_TO_OURS = {1: 0, 2: 1, 3: 2}
 
 LEVELS = {"sign": "sign", "sentence": "phrase"}  # their name -> ours
+
+#: The options of the DGS clips, with their defaults: what `benchmark_clips` of the
+#: DGS loader takes beside the split. Another dataset refuses them.
+DGS_OPTIONS = {"source": "native", "fps": dgs_data.AVAILABLE_FPS, "phrase": "glosses"}
 
 
 #: Class weights that `ValidationMetricsModel` used to register as *persistent*
@@ -253,20 +270,25 @@ def prepare(pose, fps: float, velocity: bool = True):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", default="dgs_corpus", choices=sorted(BENCHMARK),
+                        help="the benchmark dataset, by its name in datasets.BENCHMARK "
+                             "(default: dgs_corpus)")
     parser.add_argument("--split", default="test", choices=["train", "validation", "test"])
     parser.add_argument("--model", default=None,
                         help="path to a model dir, .safetensors or .ckpt "
                              "(default: the weights shipped in dist/2026)")
-    parser.add_argument("--source", default="native", choices=["native", "tfds"],
-                        help="native = archived 50fps .pose files (default); "
-                             "tfds = the 25fps TFDS build")
-    parser.add_argument("--fps", type=int, default=dgs_data.AVAILABLE_FPS,
-                        help="only used by --source tfds")
-    parser.add_argument("--phrase", default="glosses", choices=["glosses", "sentence"],
-                        help="what counts as a phrase: 'glosses' = the extent of a "
-                             "sentence's glosses (the 2023 definition, used for the "
-                             "benchmark so the column is consistent); 'sentence' = "
-                             "the annotated sentence bounds, this model's own target")
+    parser.add_argument("--source", default=None, choices=["native", "tfds"],
+                        help="dgs_corpus only. native = archived 50fps .pose files "
+                             "(default); tfds = the 25fps TFDS build")
+    parser.add_argument("--fps", type=int, default=None,
+                        help=f"dgs_corpus only, and only used by --source tfds "
+                             f"(default: {DGS_OPTIONS['fps']})")
+    parser.add_argument("--phrase", default=None, choices=["glosses", "sentence"],
+                        help="dgs_corpus only. What counts as a phrase: 'glosses' = "
+                             "the extent of a sentence's glosses (the default: the "
+                             "2023 definition, used for the benchmark so the column "
+                             "is consistent); 'sentence' = the annotated sentence "
+                             "bounds, this model's own target")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--label", default="2026",
                         help="model name for the results table; set it when "
@@ -284,6 +306,16 @@ def main() -> None:
                              "b-honouring and b-ignoring")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.dataset == "dgs_corpus":
+        options = {name: default if getattr(args, name) is None else getattr(args, name)
+                   for name, default in DGS_OPTIONS.items()}
+    else:
+        given = [f"--{name}" for name in DGS_OPTIONS if getattr(args, name) is not None]
+        if given:
+            parser.error(f"{', '.join(given)}: only for --dataset dgs_corpus, "
+                         f"not for {args.dataset}")
+        options = {}
+    loader = importlib.import_module(f"datasets.{BENCHMARK[args.dataset]}.load")
 
     import torch
     from sign_language_segmentation.bin import resolve_model_path
@@ -306,17 +338,20 @@ def main() -> None:
     pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
     velocity = pose_dims[1] >= 6
 
+    name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
-                            f"dgs_{args.split}_2026.json")
+                            f"{name}_{args.split}_2026.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    native = args.source == "native"
+    print(f"dataset      {args.dataset}  (datasets/{BENCHMARK[args.dataset]})")
     print(f"model        {model_path}")
     print(f"chunk size   {num_frames} frames")
     print(f"decoding     argmax, segments via {decoder.name}  ({decoder_from})")
-    print(f"source       {args.source} "
-          f"({'50fps originals' if native else f'{args.fps}fps TFDS build'})")
-    print(f"phrase gold  {args.phrase}")
+    if options:
+        source = ("50fps originals" if options["source"] == "native"
+                  else f"{options['fps']}fps TFDS build")
+        print(f"source       {options['source']} ({source})")
+        print(f"phrase gold  {options['phrase']}")
     print(f"pose dims    {pose_dims}  (velocity {'on' if velocity else 'off'})")
     print(f"chunking     {num_frames}-frame transformer chunks, "
           f"last one padded and masked\n")
@@ -324,9 +359,10 @@ def main() -> None:
     started = time.time()
     clips = []
 
-    for clip in dgs_data.benchmark_clips(args.split, source=args.source, fps=args.fps,
-                                         phrase=args.phrase):
-        pose_data, frame_times = prepare(clip["pose"], clip["fps"], velocity=velocity)
+    for clip in loader.benchmark_clips(args.split, **options):
+        # the rate as the loader gives it: a float, an int or "p/q"
+        pose_data, frame_times = prepare(clip["pose"], float(Fraction(clip["fps"])),
+                                         velocity=velocity)
         total_frames = len(pose_data)
         frame_times_ms = frame_times * 1000
 
@@ -336,6 +372,7 @@ def main() -> None:
                 timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(args.device))
 
         record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
+                  **({"group": clip["group"]} if "group" in clip else {}),
                   "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
         for their_name, our_name in LEVELS.items():
@@ -361,17 +398,17 @@ def main() -> None:
               f"({time.time() - started:.0f}s)", flush=True)
 
     out_path.write_text(json.dumps({
-        "dataset": "public_dgs_corpus", "split": args.split,
+        "dataset": BENCHMARK[args.dataset], "split": args.split,
         "model": args.label, "checkpoint": str(model_path),
         # argmax decoding has no thresholds; score.py renders the absence as "-"
         "thresholds": {},
-        "source": args.source,
+        "source": options.get("source"),
         "chunking": "padded last chunk, masked",
         # the decoder of the stored segments, by its name in metrics/decoders.py
         "decode": decoder.name,
         "velocity": velocity,
         "pose_dims": list(pose_dims),
-        "phrase_gold": args.phrase,
+        "phrase_gold": options.get("phrase"),
         "pipeline": "sign_language_segmentation main (dist/2026)",
         "clips": clips,
     }, indent=2))
