@@ -38,6 +38,8 @@ python benchmark/score.py benchmark/predictions/*.json
 
 `--mean` adds one row under the files' rows: the mean of their unrounded values, rounded once. It is the row of an experiment run with several seeds ([`../experiments/`](../experiments/README.md#ablations-on-the-public-dgs-corpus)), labelled with the run's name, for example `06_dgs_control (mean of 3)`. It stops with an error unless the files, two or more, are seeds of one run: each model name ends in a different `_s<seed>`, and the name without it, the dataset, split, thresholds and decoder are the same. Each file is scored as it is without the option.
 
+`--where KEY=VALUE` scores only the clips whose `group` holds KEY with the value VALUE: a SignSuisse clip keeps its annotator there, so `--where annotator=JV` gives the rows of the clips of one annotator. It works with `--mean`, and a file in which no clip meets the condition is refused.
+
 `redecode.py` changes the decoder that a prediction file is stored with. Its docstring, which `python benchmark/redecode.py --help` prints, says what it does, when to use it and when not.
 
 Clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels, with the gold spans as annotated, in whole milliseconds (`gold_ms`).
