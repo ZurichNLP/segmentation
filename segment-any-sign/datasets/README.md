@@ -2,7 +2,7 @@
 
 One folder per corpus, each with an `explore.py` and a generated `explore.md`. Raw data stays on the shared filesystem, never in this repo.
 
-A corpus used by the benchmark also gets a `load.py`: **one clip list, one set of gold annotations, shared by every model.** [`public_dgs_corpus/load.py`](public_dgs_corpus/load.py) is the only one so far. [`youtube_sl25/load.py`](youtube_sl25/load.py) does the same for the corpus used for pretraining, which has no notebook here; see [`../experiments/`](../experiments/). Models differ in how they preprocess a pose before it enters the network — that part lives in [`../benchmark/`](../benchmark/) — but never in which clips they see or what they are scored against. [`splits.py`](splits.py) holds `hash_pick`, which picks a fixed number of ids from each group, in hash order, for any loader; the YouTube-SL-25 dev set is picked with it.
+A corpus used by the benchmark also gets a `load.py`: **one clip list, one set of gold annotations, shared by every model.** [`public_dgs_corpus/load.py`](public_dgs_corpus/load.py) and [`signsuisse/load.py`](signsuisse/load.py) are the two so far. [`youtube_sl25/load.py`](youtube_sl25/load.py) does the same for the corpus used for pretraining, which has no notebook here; see [`../experiments/`](../experiments/). Models differ in how they preprocess a pose before it enters the network — that part lives in [`../benchmark/`](../benchmark/) — but never in which clips they see or what they are scored against. [`splits.py`](splits.py) holds `hash_pick`, which picks a fixed number of ids from each group, in hash order, for any loader; the YouTube-SL-25 dev set and the SignSuisse validation set are picked with it.
 
 The benchmark needs **per-sign boundaries** and **poses**. Only the Public DGS Corpus has both today; every other corpus is missing exactly one thing.
 
@@ -28,7 +28,7 @@ Outside the repository. Code reads each folder from the paths file (see Location
 | `data.youtube_sl25.root` | poses, subtitles and metadata | `youtube_sl25/load.py` |
 | `data.youtube_sl25.videos` | the `.mp4` files; optional | `../experiments/plot_segmentation.py` |
 | `data.ncslgr.root` | download destination: the videos, the video index and the XML sample | `ncslgr/download.py`, `ncslgr/explore.py` |
-| `data.signsuisse.root` | poses, videos, the test metadata and the ELAN files of the 2023 model | `signsuisse/run_2023_segmentation.py`, `signsuisse/explore.py` |
+| `data.signsuisse.root` | poses, videos, the test metadata, the sign annotation (`example_segmentation/manual/`) and the ELAN files of the 2023 model | `signsuisse/load.py`, `signsuisse/run_2023_segmentation.py`, `signsuisse/explore.py` |
 | `data.bsl_corpus.root` | `info.pkl`, the index of Renz et al. (2021) | `bsl_corpus/explore.py` |
 | `data.how2sign.root` | the main copy: `video_level/` and `sentence_level/` | `how2sign/explore.py` |
 | `data.how2sign.parsign_cache` | pose `.npz` of the parsign project, which owns the folder | `how2sign/explore.py` |

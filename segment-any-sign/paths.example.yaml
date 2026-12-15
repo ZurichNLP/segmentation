@@ -57,7 +57,9 @@ data:
     root:
   signsuisse:
     # Must contain example_mediapipe/<id>.pose, example_videos/<id>.mp4,
-    # metadata_test_de_dsgs.csv and metadata_test_dsgs_de.csv.
+    # metadata_test_de_dsgs.csv and metadata_test_dsgs_de.csv, and the sign
+    # annotation example_segmentation/manual/<id>.eaf, which
+    # datasets/signsuisse/load.py reads with the rest.
     # datasets/signsuisse/run_2023_segmentation.py writes its ELAN files
     # beside example_mediapipe, into example_segmentation/v2023_<tag>_<b>_<o>/,
     # named after the model and the sign thresholds: with its default
