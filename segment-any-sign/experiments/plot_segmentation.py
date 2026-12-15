@@ -116,8 +116,8 @@ def newest_checkpoint(run_dir: Path, which: str = "best") -> Path:
 
 
 # one loader for every evaluation path, so a checkpoint that scores in the
-# benchmark also plots here — see benchmark/predict_dgs_2026.py
-from benchmark.predict_dgs_2026 import load_checkpoint  # noqa: E402,F401
+# benchmark also plots here — see benchmark/predict_2026.py
+from benchmark.predict_2026 import load_checkpoint  # noqa: E402,F401
 
 
 def _spans(decoder, labels) -> list[tuple[int, int]]:
@@ -143,8 +143,8 @@ def add_reference(records: list[dict], predictions: Path, key: str,
                   level_key: str = "pred"):
     """Merge a benchmark prediction JSON in as the row named `key`.
 
-    The file is whatever `benchmark/predict_dgs_2023.py` or
-    `predict_dgs_2026.py` wrote: each carries its own frame rate and its own
+    The file is whatever `benchmark/predict_2023.py` or
+    `predict_2026.py` wrote: each carries its own frame rate and its own
     decoding, so a row shows that model exactly as it was benchmarked. Clips the
     file does not cover simply get no row.
     """

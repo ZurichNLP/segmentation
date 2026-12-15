@@ -56,15 +56,15 @@ def seconds(spans: list[dict]) -> list[dict]:
 @needs(*UPSTREAM)
 @pytest.mark.parametrize("path", [p for p in PREDICTIONS if p not in WITH_THRESHOLDS],
                          ids=lambda path: path.stem)
-def test_gold_ms_gives_the_gold_in_frames_of_a_file_of_predict_dgs_2026(path):
+def test_gold_ms_gives_the_gold_in_frames_of_a_file_of_predict_2026(path):
     import torch
-    from benchmark.predict_dgs_2026 import BIO_2026_TO_OURS, rle
+    from benchmark.predict_2026 import BIO_2026_TO_OURS, rle
 
     from sign_language_segmentation.metrics import bio_labels_to_segments
     from sign_language_segmentation.utils.bio import create_bio_from_times
 
     for clip in json.loads(path.read_text())["clips"]:
-        # the frame times of predict_dgs_2026.prepare, in ms
+        # the frame times of predict_2026.prepare, in ms
         frame_times_ms = (np.arange(clip["num_frames"], dtype=np.float32) / clip["fps"]) * 1000
         for level, spans in clip["gold_ms"].items():
             # in ms as the script gives them: seconds times 1000
@@ -75,8 +75,8 @@ def test_gold_ms_gives_the_gold_in_frames_of_a_file_of_predict_dgs_2026(path):
 
 
 @pytest.mark.parametrize("path", WITH_THRESHOLDS, ids=lambda path: path.stem)
-def test_gold_ms_gives_the_gold_segments_of_a_file_of_predict_dgs_2023(path):
-    from benchmark.predict_dgs_2023 import to_frames
+def test_gold_ms_gives_the_gold_segments_of_a_file_of_predict_2023(path):
+    from benchmark.predict_2023 import to_frames
 
     for clip in json.loads(path.read_text())["clips"]:
         for level, spans in clip["gold_ms"].items():

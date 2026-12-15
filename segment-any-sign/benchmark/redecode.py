@@ -38,7 +38,7 @@ How it protects a file
     such a file was written before 2026-09-09). Only then can the old segments be
     built again later, and only then is the file changed. For any other file it
     writes nothing and says why. A file whose `thresholds` are not empty is refused
-    for that alone, and so is a file that is not laid out as `predict_dgs_2026.py`
+    for that alone, and so is a file that is not laid out as `predict_2026.py`
     writes it, because writing it back would change every line. When several files
     are given and one is refused, none is written. `--dry-run` says what would
     change and writes nothing. Files under `experiments/predictions/` are in git and
@@ -73,7 +73,7 @@ def refusal(payload: dict) -> str | None:
     """
     if payload.get("thresholds"):
         return ("its `thresholds` are not empty, so its segments were decoded from "
-                "probabilities with thresholds, as predict_dgs_2023.py does, and not "
+                "probabilities with thresholds, as predict_2023.py does, and not "
                 "from its stored labels, which are the argmax. They cannot be made "
                 "again from this file")
     # a file without the field was written before 2026-09-09, by upstream's function
@@ -132,7 +132,7 @@ def redecode(payload: dict, decoder) -> tuple[dict, int, int]:
         payload["decode"] = decoder.name
         return payload, changed, total
     # a file written before the decoder was named: the name goes among the
-    # fields of the file, before the clips, as predict_dgs_2026.py writes it
+    # fields of the file, before the clips, as predict_2026.py writes it
     fields = {key: value for key, value in payload.items() if key != "clips"}
     return {**fields, "decode": decoder.name, "clips": payload["clips"]}, changed, total
 
@@ -160,7 +160,7 @@ def main() -> None:
         # it must be laid out as it will be written, or every line would change.
         if json.dumps(payload, indent=2) != text:
             raise SystemExit(
-                f"{path} is refused: it is not laid out as predict_dgs_2026.py writes "
+                f"{path} is refused: it is not laid out as predict_2026.py writes "
                 f"it (json.dumps with indent=2), so writing it back would change lines "
                 f"that have nothing to do with the decoder. Nothing was written."
                 + scores_hint(path, payload))

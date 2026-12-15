@@ -29,8 +29,8 @@ decoder. Frame F1 is the same either way: it never reads segments.
     python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept
 
 `--decode` is for a file whose segments were decoded from its stored labels, as
-`predict_dgs_2026.py` writes them. A file whose `thresholds` are not empty is
-refused: `predict_dgs_2023.py` decodes its segments from the probabilities with
+`predict_2026.py` writes them. A file whose `thresholds` are not empty is
+refused: `predict_2023.py` decodes its segments from the probabilities with
 thresholds and stores only the argmax as labels, so decoding those labels would
 score another model than the one the file is the row of.
 

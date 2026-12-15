@@ -23,16 +23,16 @@ Nor is its **decoder**, the step from the label of each frame to segments ([`../
 
 ```bash
 conda activate sas2023                                    # the 2023 model only
-python benchmark/predict_dgs_2023.py --split test --model model_E4s-1.pth
+python benchmark/predict_2023.py --split test --model model_E4s-1.pth
 
 conda activate sas                                        # the 2026 model + scoring
-python benchmark/predict_dgs_2026.py --split test
+python benchmark/predict_2026.py --split test
 python benchmark/score.py benchmark/predictions/*.json
 ```
 
-`predict_dgs_2026.py` decodes with the decoder named by `--decode`, else with the one kept in the checkpoint (a checkpoint of ours keeps the decoder of its training run), else with `b-honouring`. The shipped model, which is what runs without `--model`, keeps no decoder, since its `config.json` is upstream's: the script takes `b-ignoring` for it, the decoder it ships with. The prediction file names its decoder under `decode`.
+`predict_2026.py` decodes with the decoder named by `--decode`, else with the one kept in the checkpoint (a checkpoint of ours keeps the decoder of its training run), else with `b-honouring`. The shipped model, which is what runs without `--model`, keeps no decoder, since its `config.json` is upstream's: the script takes `b-ignoring` for it, the decoder it ships with. The prediction file names its decoder under `decode`.
 
-`score.py` scores the segments stored in a prediction file. With `--decode <name>` it scores the stored frame labels instead, decoded again with that [decoder](../metrics/README.md#decoders), so one file serves every decoder: `python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept`. The file is not changed, and the row names the decoder. It is for a file of `predict_dgs_2026.py`, whose segments were decoded from its stored labels. A file whose `thresholds` are not empty is refused: `predict_dgs_2023.py` decodes its segments from the probabilities with thresholds and stores only the argmax as labels, so `--decode` must not be pointed at `benchmark/predictions/*.json`.
+`score.py` scores the segments stored in a prediction file. With `--decode <name>` it scores the stored frame labels instead, decoded again with that [decoder](../metrics/README.md#decoders), so one file serves every decoder: `python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept`. The file is not changed, and the row names the decoder. It is for a file of `predict_2026.py`, whose segments were decoded from its stored labels. A file whose `thresholds` are not empty is refused: `predict_2023.py` decodes its segments from the probabilities with thresholds and stores only the argmax as labels, so `--decode` must not be pointed at `benchmark/predictions/*.json`.
 
 `--mean` adds one row under the files' rows: the mean of their unrounded values, rounded once. It is the row of an experiment run with several seeds ([`../experiments/`](../experiments/README.md#ablations-on-the-public-dgs-corpus)), labelled with the run's name, for example `06_dgs_control (mean of 3)`. It stops with an error unless the files, two or more, are seeds of one run: each model name ends in a different `_s<seed>`, and the name without it, the dataset, split, thresholds and decoder are the same. Each file is scored as it is without the option.
 
@@ -109,7 +109,7 @@ We use the **2023 gloss extent** for every row in our benchmark table above.
 
 IoU is compared against the tuned-decoding rows (E1s\*/E4s\*), which is what we run; frame F1 is decoding-independent.
 
-`predict_dgs_2023.py` **drives the original v2023 code**. A few noted details:
+`predict_2023.py` **drives the original v2023 code**. A few noted details:
 
 - `tfds_dataset.py` imports **its own `pose_utils`**, not pose-format's — its `pose_hide_legs` zeroes eight leg points *and* their confidences. The same-named pose-format helper costs ~0.07 frame F1.
 - **`pose-format` version matters**: v2023 pinned `>=0.3.2`, 0.9.0 changes the scores. `sas2023` pins 0.3.2.

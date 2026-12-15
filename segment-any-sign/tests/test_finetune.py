@@ -131,7 +131,7 @@ def test_source_of_an_export_gives_its_file_and_hash(tmp_path, monkeypatch):
 ])
 def test_main_with_finetune_from_records_the_source_and_the_decoder(
         options, kept, expected, tmp_path, monkeypatch):
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
     from experiments.run_record import source_of
     from experiments.validation_metrics import ValidationMetricsModel
     from metrics import get_decoder

@@ -209,7 +209,7 @@ def project_parser() -> argparse.ArgumentParser:
                            "segment only on a B; b-ignoring makes one segment of "
                            "any run of labels that are not O; i-runs-kept cuts "
                            "those runs at a B. The name is kept in the "
-                           "checkpoint, where predict_dgs_2026.py, "
+                           "checkpoint, where predict_2026.py, "
                            "eval_youtube.py and plot_segmentation.py read it")
     ours.add_argument("--num-workers", type=int, default=None,
                       help="dataloader workers (upstream hardcodes 8). Default "
@@ -330,7 +330,7 @@ def main() -> None:
     # How to use the option: README.md.
     upstream_bin.PoseTaggingModel = ValidationMetricsModel
     if args.finetune_from:
-        from benchmark.predict_dgs_2026 import model_file
+        from benchmark.predict_2026 import model_file
 
         from experiments.run_record import source_of
 
@@ -511,7 +511,7 @@ def main() -> None:
     # `fps_aug` upstream controls *two* things: the resampling, and which label
     # builder runs (`create_bio_from_times` when on, `create_bio` when off).
     # Turning augmentation off would therefore silently change the gold, and
-    # disagree with the timestamp-based gold `benchmark/predict_dgs_2026.py`
+    # disagree with the timestamp-based gold `benchmark/predict_2026.py`
     # builds at eval. Make the label rule the same either way, so the flag means
     # only what its name says.
     import numpy as np
@@ -1285,7 +1285,7 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
                              plot_device: str = "cpu", note: str = "") -> None:
     """Evaluate the best checkpoint, once, through the benchmark's own scripts.
 
-    Shells out to `benchmark/predict_dgs_2026.py` and `score.py` rather than
+    Shells out to `benchmark/predict_2026.py` and `score.py` rather than
     scoring inline, so a run's number and a table's number come from the same
     code and cannot drift.
 
@@ -1321,7 +1321,7 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
                    here / "predictions" / f"{run_id}.json")
     predictions.parent.mkdir(parents=True, exist_ok=True)
     steps = [
-        [sys.executable, str(here.parent / "benchmark" / "predict_dgs_2026.py"),
+        [sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
          "--split", split, "--model", str(checkpoint), "--phrase", phrase,
          "--label", run_id, "--out", str(predictions)],
         [sys.executable, str(here.parent / "benchmark" / "score.py"), str(predictions)],

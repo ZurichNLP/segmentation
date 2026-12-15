@@ -79,7 +79,7 @@ build instead, but that build baked in a 25fps downsample, so it costs the model
 real accuracy. The clip list and gold annotations are identical either way.
 
     conda activate sas
-    python benchmark/predict_dgs_2026.py --split test
+    python benchmark/predict_2026.py --split test
 """
 
 from __future__ import annotations

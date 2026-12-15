@@ -38,7 +38,7 @@ BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, f
 `metrics.whole_ms`), consumed by `score.py`.
 
     conda activate sas2023
-    python benchmark/predict_dgs_2023.py --split test --model model_E4s-1.pth
+    python benchmark/predict_2023.py --split test --model model_E4s-1.pth
 """
 
 from __future__ import annotations
