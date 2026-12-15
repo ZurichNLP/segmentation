@@ -36,13 +36,13 @@ def calls(monkeypatch):
 
 
 @pytest.mark.parametrize("phrase, phrase_spans", [
-    ({}, [{"start_time": 0.5, "end_time": 1.4}]),                    # default: the gloss extent
-    ({"phrase": "sentence"}, [{"start_time": 0.3, "end_time": 1.6}]),
+    ("glosses", [{"start_time": 0.5, "end_time": 1.4}]),             # the gloss extent
+    ("sentence", [{"start_time": 0.3, "end_time": 1.6}]),
 ])
 def test_a_clip_comes_with_its_sign_and_phrase_spans(calls, phrase, phrase_spans):
     from datasets.public_dgs_corpus import load as dgs_data
 
-    clips = list(dgs_data.benchmark_clips("validation", **phrase))
+    clips = list(dgs_data.benchmark_clips("validation", source="native", fps=25, phrase=phrase))
     assert clips == [{"id": "1234567_a", "pose": "a pose", "fps": 50.0,
                       "spans": {"sign": GLOSSES, "phrase": phrase_spans}}]
     assert calls == [("native", "validation")]
@@ -51,7 +51,7 @@ def test_a_clip_comes_with_its_sign_and_phrase_spans(calls, phrase, phrase_spans
 def test_the_tfds_source_reads_the_build_at_the_rate_given(calls):
     from datasets.public_dgs_corpus import load as dgs_data
 
-    clips = list(dgs_data.benchmark_clips("validation", source="tfds", fps=25))
+    clips = list(dgs_data.benchmark_clips("validation", source="tfds", fps=25, phrase="glosses"))
     assert calls == [("tfds", "validation", 25)]
     assert clips[0]["fps"] == 25
 
@@ -60,5 +60,5 @@ def test_an_unknown_source_is_an_error(calls):
     from datasets.public_dgs_corpus import load as dgs_data
 
     with pytest.raises(ValueError, match="source must be 'native' or 'tfds'"):
-        list(dgs_data.benchmark_clips("validation", source="video"))
+        list(dgs_data.benchmark_clips("validation", source="video", fps=25, phrase="glosses"))
     assert calls == []

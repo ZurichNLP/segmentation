@@ -433,8 +433,7 @@ def iter_clips_native(split: str = "test", backup: str | None = None,
                "sentences": spec["sentences"]}
 
 
-def benchmark_clips(split: str, source: str = "native", fps: int = AVAILABLE_FPS,
-                    phrase: str = "glosses"):
+def benchmark_clips(split: str, source: str, fps: int, phrase: str):
     """Yield the clips of a split with their gold spans, as a prediction script reads them.
 
     Keys: `id`, `pose`, `fps`, and `spans`: the sign and phrase spans of
