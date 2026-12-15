@@ -8,6 +8,8 @@ Inference-only evaluation: run existing models over the curated datasets, score 
 
 Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters and gold: the annotated times. IoU, `%` and mF1S are computed in time, so every model runs at its own frame rate and is scored against the same gold ([`../metrics/`](../metrics/README.md#in-time)). Frame F1 is computed on each model's own frames and labels, and is not comparable between frame rates. A newer model is measured against those whether or not it was built for them.
 
+SignSuisse (DSGS) is scored by the same protocol, as a zero-shot set: no model is trained on it, its 100 validation clips, 50 of each annotator, serve the reports of [`../experiments/`](../experiments/README.md#zero-shot-on-signsuisse-dsgs) and its 400 test clips the final benchmark only, and it has no phrase gold, so its phrase columns stay blank.
+
 A model's dedicated **preprocessing is not part of the protocol**: that is the model, not the measurement.
 
 Nor is its **decoder**, the step from the label of each frame to segments ([`../metrics/`](../metrics/README.md#decoders)): it belongs to the row. Rows are reported by one rule: a model trained **without class weights** with the `b-ignoring` decoder, a model trained **with class weights** with the `b-honouring` decoder. A model trained without class weights predicts few B, and `b-honouring` opens a segment only on a B. No script applies the rule: the person who launches a run or scores a checkpoint chooses with `--decode`. Frame F1 does not depend on the decoder; IoU, `%` and mF1S do.
