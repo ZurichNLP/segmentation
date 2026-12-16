@@ -51,6 +51,8 @@ from pathlib import Path
 
 import paths
 
+from datasets.poses import pose_meta
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CACHE = REPO_ROOT / ".cache"
 SRC = CACHE / "v2023_src"
@@ -322,21 +324,6 @@ def _splits(splits_path: str | None = None) -> dict:
     return json.loads(Path(splits_path).read_text())
 
 
-def _pose_meta(pose_path: str, cache: dict) -> tuple[float, int]:
-    """fps and frame count from a .pose header, without decoding the body."""
-    if pose_path in cache:
-        return cache[pose_path]["fps"], cache[pose_path]["total_frames"]
-
-    from pose_format import Pose
-    from pose_format.pose_body import EmptyPoseBody
-
-    with open(pose_path, "rb") as f:
-        pose = Pose.read(f, pose_body=EmptyPoseBody)
-    fps, total = float(pose.body.fps), len(pose.body.data)
-    cache[pose_path] = {"fps": fps, "total_frames": total}
-    return fps, total
-
-
 def clip_specs_native(split: str = "test", backup: str | None = None,
                       splits_path: str | None = None):
     """Yield clip *metadata* from the archive, without decoding any pose body.
@@ -409,7 +396,7 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
             clip_id = _clip_id(session, person, sessions_per_doc)
             if clip_id in DEFECTIVE_CLIPS:
                 continue
-            fps, total_frames = _pose_meta(pose_path, cache)
+            fps, total_frames = pose_meta(pose_path, cache)
             yield {"id": clip_id,
                    "pose_path": pose_path,
                    "fps": fps, "total_frames": total_frames,
