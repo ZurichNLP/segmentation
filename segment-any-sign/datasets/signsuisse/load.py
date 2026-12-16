@@ -21,6 +21,9 @@ The split: `VALIDATION_PER_ANNOTATOR` clips of each annotator for validation, ch
 `datasets.splits.hash_pick` with the salt `SALT`, and the other clips for test. There
 is no training split: nothing is trained on this corpus.
 
+`benchmark_clips` gives a prediction script each clip with its pose; `clip_specs`
+gives a training adapter the same clips with the path of the pose, unread.
+
 Every file is inside the folder `data.signsuisse.root` of the paths file. pympi, PyAV
 and pose-format are imported inside the functions that use them, so importing this
 module reads no data and needs none of them.
@@ -112,19 +115,32 @@ def split_ids(split: str) -> list[str]:
     return sorted(validation if split == "validation" else set(ids) - validation)
 
 
+def clip_specs(split: str):
+    """Yield the clips of a split without reading their poses, as a training adapter reads them.
+
+    Keys: `id`, `pose_path` (`example_mediapipe/<id>.pose`), `fps` (`rate`), and
+    `spans`, whose `sign` spans are those of `gold` and whose `phrase` spans are
+    empty. Plus `group`: `{"annotator": ...}`.
+    """
+    for clip_id in split_ids(split):
+        spans, annotator = gold(clip_id)
+        yield {"id": clip_id,
+               "pose_path": str(paths.data("signsuisse.root") / POSE_FOLDER / f"{clip_id}.pose"),
+               "fps": rate(clip_id), "spans": {"sign": spans, "phrase": []},
+               "group": {"annotator": annotator}}
+
+
 def benchmark_clips(split: str):
     """Yield the clips of a split, as a prediction script reads them.
 
     The keys of `benchmark_clips` of `public_dgs_corpus/load.py`: `id`, `pose` (the
-    raw pose of `example_mediapipe/<id>.pose`), `fps` (`rate`), and `spans`, whose
-    `sign` spans are those of `gold` and whose `phrase` spans are empty. Plus
-    `group`: `{"annotator": ...}`.
+    raw pose of the clip's `pose_path`), `fps` and `spans`, as `clip_specs` gives
+    them. Plus `group`.
     """
     from pose_format import Pose
 
-    for clip_id in split_ids(split):
-        with open(paths.data("signsuisse.root") / POSE_FOLDER / f"{clip_id}.pose", "rb") as handle:
+    for spec in clip_specs(split):
+        with open(spec["pose_path"], "rb") as handle:
             pose = Pose.read(handle.read())
-        spans, annotator = gold(clip_id)
-        yield {"id": clip_id, "pose": pose, "fps": rate(clip_id),
-               "spans": {"sign": spans, "phrase": []}, "group": {"annotator": annotator}}
+        yield {"id": spec["id"], "pose": pose, "fps": spec["fps"], "spans": spec["spans"],
+               "group": spec["group"]}
