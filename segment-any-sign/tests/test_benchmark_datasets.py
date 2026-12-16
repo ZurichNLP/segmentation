@@ -95,3 +95,24 @@ def test_the_2023_script_refuses_a_clip_with_phrase_spans():
 
     with pytest.raises(ValueError, match="clip 114912 has phrase spans"):
         v2023_datum({**CLIP, "spans": {**CLIP["spans"], "phrase": CLIP["spans"]["sign"]}})
+
+
+def test_the_2023_script_gives_the_pose_of_a_clip_its_exact_rate(monkeypatch):
+    # the vendored process_datum keeps int(fps) of the pose, here the 24 of the header;
+    # it and TensorFlow are replaced by stand-ins, so no vendored code runs
+    import types
+
+    import numpy as np
+    from benchmark.predict_2023 import v2023_datum
+
+    def process_datum(datum, header, normalization_info, components):
+        body = types.SimpleNamespace(fps=int(datum["pose"]["fps"].numpy()))
+        return {"pose": types.SimpleNamespace(header=header, body=body)}
+
+    monkeypatch.setitem(sys.modules, "tensorflow", types.SimpleNamespace(
+        constant=lambda value: types.SimpleNamespace(numpy=lambda: value)))
+    monkeypatch.setitem(sys.modules, "tfds_dataset", types.SimpleNamespace(process_datum=process_datum))
+    monkeypatch.setitem(sys.modules, "pose_utils", types.SimpleNamespace(pose_normalization_info=lambda header: None))
+    body = types.SimpleNamespace(fps=24, data=np.zeros((9, 1, 75, 3)), confidence=np.ones((9, 1, 75)))
+    datum = v2023_datum({**CLIP, "pose": types.SimpleNamespace(header=None, body=body)})
+    assert datum["pose"].body.fps == 289 / 12

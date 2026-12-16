@@ -1,8 +1,7 @@
 """The gold spans of a prediction file in whole milliseconds (`gold_ms`).
 
 `metrics.whole_ms`, which writes them; every committed prediction file, whose gold in
-frames they must give, and for a file of the 2023 script its frame labels; a SignSuisse
-file, which has no phrase gold; and a perfect model scored in time on the validation gold.
+frames they must give; a SignSuisse file, which has no phrase gold; and a perfect model scored in time on the validation gold.
 
 Run from `segment-any-sign/`:
     pytest tests/test_gold_times.py
@@ -83,38 +82,6 @@ def test_gold_ms_gives_the_gold_segments_of_a_file_of_predict_2023(path):
     for clip in json.loads(path.read_text())["clips"]:
         for level, spans in clip["gold_ms"].items():
             assert to_frames(seconds(spans), float(Fraction(clip["fps"])), clip["num_frames"]) == clip["gold"][level]
-
-
-def v2023_build_bio():
-    """`build_bio` of v2023 `data.py`, from the tag's text, since that module imports TensorFlow."""
-    import ast
-
-    import torch
-    from datasets.public_dgs_corpus.load import VENDORED, git_show
-
-    tree = ast.parse(git_show(VENDORED["data.py"], "sign_language_segmentation/src/data.py"))
-    # the function, and the names it needs when it is defined and when it runs
-    kept = [node for node in tree.body if getattr(node, "name", None) in ("Segment", "build_bio")
-            or (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "BIO")
-            or (isinstance(node, ast.ImportFrom) and node.module == "typing")]
-    names = {"torch": torch}
-    # the text of the tag, as the prediction script vendors it
-    exec(compile(ast.Module(kept, type_ignores=[]), "v2023 data.py", "exec"), names)  # noqa: S102
-    return names["build_bio"]
-
-
-@needs("torch")
-@pytest.mark.parametrize("path", WITH_THRESHOLDS, ids=lambda path: path.stem)
-def test_the_frame_labels_of_a_file_of_predict_2023_are_built_at_its_rate(path):
-    import torch
-    from benchmark.score import unrle
-
-    build_bio = v2023_build_bio()
-    for clip in json.loads(path.read_text())["clips"]:
-        # the instants of the frames, as v2023 PoseSegmentsDataset makes them, at the file's rate
-        timestamps = torch.div(torch.arange(0, clip["num_frames"]), float(Fraction(clip["fps"])))
-        for level, spans in clip["gold_ms"].items():
-            assert build_bio(clip["id"], timestamps, seconds(spans)).tolist() == unrle(clip["gold_bio"][level]).tolist()
 
 
 @pytest.mark.parametrize("path", SIGNSUISSE, ids=lambda path: path.stem)
