@@ -9,7 +9,7 @@ The source is the TFDS build in the folder `data.public_dgs_corpus.tfds` of the
 paths file (`../../paths.py`), read through the *original v2023*
 `tfds_dataset.py`, because that is what produced the reproduction we verified. It
 is vendored out of git into `.cache/v2023_src/` and patched only for imports; see
-`../../benchmark/predict_dgs_2023.py` for why the original code is driven
+`../../benchmark/predict_2023.py` for why the original code is driven
 rather than rewritten.
 
 Three entry points, split by how much processing the caller wants:

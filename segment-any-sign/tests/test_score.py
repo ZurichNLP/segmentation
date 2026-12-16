@@ -68,3 +68,50 @@ def test_the_gold_times_decide_which_clips_are_annotated(tmp_path):
     assert row["levels"]["sign"] is None
     row = score_file(prediction_file(tmp_path, gold_ms={"sign": [{"start": 20, "end": 40}]}))
     assert row["levels"]["sign"]["iou"] == 0.0
+
+
+def grouped_file(tmp_path, model: str):
+    """A file of two clips of 4 frames at 50 fps, one per annotator: the gold span of
+    A's clip is predicted exactly, nothing is predicted in B's."""
+    def clip(annotator: str, pred: list, pred_bio: list) -> dict:
+        return {"id": f"clip_{annotator}", "num_frames": 4, "fps": 50.0, "group": {"annotator": annotator},
+                "gold_ms": {"sign": [{"start": 20, "end": 40}], "phrase": []},
+                "gold": {"sign": [{"start": 1, "end": 2}], "phrase": []}, "pred": {"sign": pred, "phrase": []},
+                "gold_bio": {"sign": [[0, 1], [1, 1], [2, 1], [0, 1]], "phrase": [[0, 4]]},
+                "pred_bio": {"sign": pred_bio, "phrase": [[0, 4]]}}
+    path = tmp_path / f"{model}.json"
+    path.write_text(json.dumps({"model": model, "thresholds": {}, "clips": [
+        clip("A", [{"start": 1, "end": 2}], [[0, 1], [1, 1], [2, 1], [0, 1]]),
+        clip("B", [], [[0, 4]])]}))
+    return path
+
+
+def test_where_scores_the_clips_of_one_group_and_the_row_says_which(tmp_path):
+    path = grouped_file(tmp_path, "run_s42")
+    a, b = score_file(path, where=("annotator", "A")), score_file(path, where=("annotator", "B"))
+    assert (a["clips"], a["where"], a["levels"]["sign"]["iou"]) == (1, "annotator=A", 1.0)
+    assert (b["clips"], b["where"], b["levels"]["sign"]["iou"]) == (1, "annotator=B", 0.0)
+    both = score_file(path)
+    assert both["clips"] == 2 and "where" not in both
+    assert 0.0 < both["levels"]["sign"]["iou"] < 1.0
+
+
+def test_where_that_no_clip_meets_is_refused_with_the_file_name(tmp_path):
+    with pytest.raises(SystemExit, match=r"run_s42\.json: no clip has annotator=C"):
+        score_file(grouped_file(tmp_path, "run_s42"), where=("annotator", "C"))
+
+
+def test_where_works_with_mean(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from benchmark import score
+
+    out = tmp_path / "rows.json"
+    files = [str(grouped_file(tmp_path, f"run_s{seed}")) for seed in (42, 43)]
+    monkeypatch.setattr(sys, "argv", ["score.py", *files, "--where", "annotator=A", "--mean", "--out", str(out)])
+    score.main()
+    rows = json.loads(out.read_text())
+    assert [row["model"] for row in rows] == ["run_s42", "run_s43", "run (mean of 2)"]
+    assert all(row["where"] == "annotator=A" and row["clips"] == 1 for row in rows)
+    assert rows[-1]["levels"]["sign"]["iou"] == 1.0
+    assert capsys.readouterr().out.startswith("clips whose group holds annotator=A\n")

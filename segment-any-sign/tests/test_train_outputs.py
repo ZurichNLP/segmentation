@@ -699,7 +699,7 @@ def test_a_record_that_names_another_decoder_is_refused_when_the_model_is_built(
 @needs(*UPSTREAM)
 def test_the_loaders_read_a_checkpoint_that_keeps_a_record(tmp_path, monkeypatch):
     import torch
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
 
     from sign_language_segmentation.model.model import PoseTaggingModel
 
@@ -826,7 +826,7 @@ def test_the_end_of_training_predicts_with_best(run_folder, monkeypatch):
     monkeypatch.setattr(subprocess, "run", ran)
     evaluate_best_checkpoint(folder, phrase="glosses", split="validation",
                              plot_datasets="dgs_corpus")
-    [predict] = [step for step in steps if step[1].endswith("predict_dgs_2026.py")]
+    [predict] = [step for step in steps if step[1].endswith("predict_2026.py")]
     assert predict[predict.index("--model") + 1] == str(folder / "best.ckpt")
     [plot] = [step for step in steps if step[1].endswith("plot_segmentation.py")]
     assert "--which" not in plot                       # so its default, best
@@ -835,7 +835,7 @@ def test_the_end_of_training_predicts_with_best(run_folder, monkeypatch):
 @needs(*UPSTREAM)
 def test_the_loaders_given_a_run_folder_load_best(run_folder):
     import torch
-    from benchmark.predict_dgs_2026 import load_checkpoint, stored_decode
+    from benchmark.predict_2026 import load_checkpoint, stored_decode
 
     from sign_language_segmentation.bin import _load_model_uncached
 

@@ -162,7 +162,7 @@ class ValidationMetricsModel(PoseTaggingModel):
         # which Lightning writes into every checkpoint under `hyper_parameters`;
         # this adds one key to them, `decode`. Plain `PoseTaggingModel` still
         # loads such a checkpoint, because its `**kwargs` takes the key, but it
-        # does not keep it: `load_checkpoint` of benchmark/predict_dgs_2026.py
+        # does not keep it: `load_checkpoint` of benchmark/predict_2026.py
         # reads it from the file.
         self.save_hyperparameters({"decode": self.decoder.name})
         # The record keeps the decoder too, as `args.decode`; `train.py` sets both

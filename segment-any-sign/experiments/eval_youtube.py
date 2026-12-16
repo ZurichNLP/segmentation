@@ -1,6 +1,6 @@
 """Score a checkpoint on the YouTube-SL-25 dev set, filtered or raw.
 
-The DGS side has had `benchmark/predict_dgs_2026.py` plus `score.py` since the
+The DGS side has had `benchmark/predict_2026.py` plus `score.py` since the
 start; YouTube has only ever been scored inside the training loop, which means a
 finished checkpoint could not be re-scored without retraining. This closes that
 gap, using the same [`../metrics/`](../metrics/) code as everything else, so a
@@ -56,7 +56,7 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     from sign_language_segmentation.utils.pose import (compute_velocity,
                                                        preprocess_pose)
 
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
     from datasets.youtube_sl25 import load as yt
     from metrics import (choose_decoder, frame_f1, frame_f1_micro, global_iou,
                          mf1s_from_counts, segment_counts, segment_percentage)

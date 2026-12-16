@@ -189,7 +189,7 @@ FILE_BY_HAND = {"dataset": "by_hand", "split": "validation", "model": "model by 
 
 @pytest.fixture
 def decoded_file(tmp_path):
-    """A file as predict_dgs_2026.py writes it: its segments are its labels, decoded.
+    """A file as predict_2026.py writes it: its segments are its labels, decoded.
 
     It names `2023`, the earlier name of b-honouring, and holds the segments of
     that decoder. redecode.py takes such a file and no other.
@@ -202,7 +202,7 @@ def decoded_file(tmp_path):
 
 @pytest.fixture
 def thresholds_file(tmp_path):
-    """A file as predict_dgs_2023.py writes it.
+    """A file as predict_2023.py writes it.
 
     Its segments come from thresholds on the probabilities and its labels from
     the argmax, it has `thresholds` and no `decode`. Its segments cannot be made
@@ -250,7 +250,7 @@ def test_redecode_writes_the_segments_and_the_name_and_nothing_else(
     assert without_segments(after) == without_segments(before)
     assert list(after) == list(before)
     assert list(after["clips"][0]) == list(before["clips"][0])
-    # and the file is laid out as predict_dgs_2026.py writes it
+    # and the file is laid out as predict_2026.py writes it
     assert text == json.dumps(after, indent=2)
 
 
@@ -871,7 +871,7 @@ def test_warning_for_a_run_without_class_weights_that_decodes_with_b_honouring()
 @pytest.mark.parametrize("name", ["b-ignoring", "i-runs-kept"])
 def test_load_checkpoint_gives_the_decoder_that_the_checkpoint_keeps(name, tmp_path,
                                                                      monkeypatch):
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
     from experiments.validation_metrics import ValidationMetricsModel
     from metrics import get_decoder
 
@@ -887,7 +887,7 @@ def test_load_checkpoint_gives_the_decoder_that_the_checkpoint_keeps(name, tmp_p
 def test_load_checkpoint_loads_a_checkpoint_that_keeps_no_decoder(tmp_path):
     """Every checkpoint written before the decoder was kept is one of these."""
     import torch
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
 
     from sign_language_segmentation.model.model import PoseTaggingModel
 
@@ -906,7 +906,7 @@ def test_load_checkpoint_loads_a_checkpoint_that_keeps_no_decoder(tmp_path):
 @pytest.mark.parametrize("stored", ["b-ignoring", None])
 def test_load_checkpoint_reads_the_config_of_a_safetensors_model(stored, tmp_path):
     """The format of the shipped model: `config.json` beside `model.safetensors`."""
-    from benchmark.predict_dgs_2026 import load_checkpoint
+    from benchmark.predict_2026 import load_checkpoint
     from safetensors.torch import save_file
 
     from sign_language_segmentation.model.model import PoseTaggingModel
@@ -934,7 +934,7 @@ def test_load_checkpoint_reads_the_config_of_a_safetensors_model(stored, tmp_pat
     (None, False, "i-runs-kept", "i-runs-kept"),
 ])
 def test_decoder_of_a_prediction_run(given, model_given, stored, expected):
-    from benchmark.predict_dgs_2026 import decoder_of_run
+    from benchmark.predict_2026 import decoder_of_run
 
     assert decoder_of_run(given, model_given=model_given, stored=stored).name == expected
 
@@ -954,14 +954,14 @@ PREDICTED_SEGMENTS = {
 
 
 def run_predict(monkeypatch, tmp_path, stored, model_given, option) -> dict:
-    """`predict_dgs_2026.py` itself, on one clip and with a model written by hand.
+    """`predict_2026.py` itself, on one clip and with a model written by hand.
 
     `stored` is the decoder the model keeps, or None. Returns the prediction file.
     """
     import argparse
 
     import numpy as np
-    from benchmark import predict_dgs_2026 as predict
+    from benchmark import predict_2026 as predict
 
     frames = len(PREDICTED_IDS)
 
@@ -983,7 +983,7 @@ def run_predict(monkeypatch, tmp_path, stored, model_given, option) -> dict:
 
     out = tmp_path / "prediction.json"
     monkeypatch.setattr(sys, "argv", [
-        "predict_dgs_2026.py", "--split", "validation", "--out", str(out),
+        "predict_2026.py", "--split", "validation", "--out", str(out),
         *(["--model", str(tmp_path / "best.ckpt")] if model_given else []),
         *(["--decode", option] if option else [])])
     predict.main()
@@ -1020,8 +1020,8 @@ def test_prediction_file_holds_the_gold_times_in_whole_milliseconds(tmp_path, mo
 
 @needs(*UPSTREAM)
 def test_the_shipped_model_stores_no_decoder():
-    # so the b-ignoring of the shipped model is said in predict_dgs_2026.py, not read
-    from benchmark.predict_dgs_2026 import stored_decode
+    # so the b-ignoring of the shipped model is said in predict_2026.py, not read
+    from benchmark.predict_2026 import stored_decode
 
     from sign_language_segmentation.bin import resolve_model_path
 
@@ -1085,10 +1085,10 @@ YOUTUBE_SCORES = {"b-honouring": (2 / 4, 2.0), "b-ignoring": (2 / 6, 2.0),
 ])
 def test_eval_youtube_scores_with_the_decoder_of_the_order(stored, given, expected,
                                                            youtube_clip, tmp_path, monkeypatch):
-    from benchmark import predict_dgs_2026
+    from benchmark import predict_2026
     from experiments import eval_youtube
 
-    monkeypatch.setattr(predict_dgs_2026, "load_checkpoint",
+    monkeypatch.setattr(predict_2026, "load_checkpoint",
                         lambda path, device="cpu": PredictsByHand(stored))
     result = eval_youtube.score(tmp_path / "best.ckpt", dev_filter=False, device="cpu",
                                 decode=given)
@@ -1255,12 +1255,12 @@ def used_by_predict(option, request, monkeypatch, capsys) -> str:
 
 
 def used_by_eval_youtube(option, request, monkeypatch, capsys) -> str:
-    from benchmark import predict_dgs_2026
+    from benchmark import predict_2026
     from experiments import eval_youtube
 
     request.getfixturevalue("youtube_clip")
     run_folder("by_hand-2026.11.25")
-    monkeypatch.setattr(predict_dgs_2026, "load_checkpoint",
+    monkeypatch.setattr(predict_2026, "load_checkpoint",
                         lambda path, device="cpu": PredictsByHand())
     scores = request.getfixturevalue("tmp_path") / "youtube_dev.json"
     monkeypatch.setattr(sys, "argv", ["eval_youtube.py", "--run", "by_hand-2026.11.25", "--set",
@@ -1307,7 +1307,7 @@ def used_by_train(option, request, monkeypatch, capsys) -> str:
 
 
 USED_BY = {"score": used_by_score, "redecode": used_by_redecode,
-           "predict_dgs_2026": used_by_predict, "eval_youtube": used_by_eval_youtube,
+           "predict_2026": used_by_predict, "eval_youtube": used_by_eval_youtube,
            "plot_segmentation": used_by_plot_segmentation, "train": used_by_train}
 
 

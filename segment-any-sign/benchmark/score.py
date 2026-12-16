@@ -29,8 +29,8 @@ decoder. Frame F1 is the same either way: it never reads segments.
     python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept
 
 `--decode` is for a file whose segments were decoded from its stored labels, as
-`predict_dgs_2026.py` writes them. A file whose `thresholds` are not empty is
-refused: `predict_dgs_2023.py` decodes its segments from the probabilities with
+`predict_2026.py` writes them. A file whose `thresholds` are not empty is
+refused: `predict_2023.py` decodes its segments from the probabilities with
 thresholds and stores only the argmax as labels, so decoding those labels would
 score another model than the one the file is the row of.
 
@@ -41,6 +41,12 @@ the files, two or more, are seeds of one run: each model name ends in a differen
 the name without it, the dataset, split, thresholds and decoder are the same.
 
     python benchmark/score.py experiments/predictions/06_dgs_control_s4{2,3,4}.json --mean
+
+`--where KEY=VALUE` scores only the clips whose `group` holds KEY with the value
+VALUE, for every file and for the mean row: a SignSuisse clip keeps its annotator
+there, so `--where annotator=JV` gives the rows of the clips of one annotator. The
+table is headed by the condition, and each row of `--out` keeps it under `where`. A
+file in which no clip meets it stops the scoring with a message that names it.
 """
 
 from __future__ import annotations
@@ -127,7 +133,23 @@ def score_clip(clip: dict, level: str, decoder=None) -> dict:
     return result
 
 
-def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
+def selected(clips: list[dict], where: tuple[str, str] | None, path: Path) -> list[dict]:
+    """The clips of a file whose `group` holds the key `where[0]` with the value `where[1]`.
+
+    Every clip when `where` is None. None of them is an error that names the file: a
+    misspelt key or value would otherwise score an empty set.
+    """
+    if where is None:
+        return clips
+    key, value = where
+    kept = [clip for clip in clips if clip.get("group", {}).get(key) == value]
+    if not kept:
+        raise SystemExit(f"{path}: no clip has {key}={value} in its `group`")
+    return kept
+
+
+def score_file(path: Path, annotated_only: bool = True, decoder=None,
+               where: tuple[str, str] | None = None) -> dict:
     """Score one prediction file, per level.
 
     `decoder` is a decoder of `metrics.decoders`, or None for the segments stored
@@ -139,6 +161,9 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     A file whose clips do not all hold `gold_ms` stops the scoring with a message
     that names it: IoU, `%` and mF1S are computed against those times.
 
+    `where`, a key and a value, scores only the clips of `selected`, and the row
+    keeps it, as `KEY=VALUE`; the row of a call without it has no such entry.
+
     `annotated_only` (the default) drops clips with no gold at that level. Three
     of the 17 DGS test clips are the unannotated partner in a two-signer
     conversation: no gold, and every model correctly predicts nothing, so each
@@ -149,7 +174,7 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
     `annotated_only=False` — see README.md.
     """
     payload = json.loads(path.read_text())
-    clips = payload["clips"]
+    clips = selected(payload["clips"], where, path)
     if decoder is not None and payload.get("thresholds"):
         raise SystemExit(
             f"{path}: --decode cannot be used on this file. Its `thresholds` are not "
@@ -183,6 +208,7 @@ def score_file(path: Path, annotated_only: bool = True, decoder=None) -> dict:
         "thresholds": payload.get("thresholds", {}),
         "clips": len(clips),
         "annotated_only": annotated_only,
+        **({"where": "=".join(where)} if where is not None else {}),
         "levels": results,
     }
 
@@ -290,14 +316,23 @@ def main() -> None:
                         help="also print the mean of the files: one row of their "
                              "unrounded values, rounded once. The row of an "
                              "experiment run with several seeds")
+    parser.add_argument("--where", default=None, metavar="KEY=VALUE",
+                        help="score only the clips whose `group` holds KEY with the "
+                             "value VALUE, e.g. annotator=JV for the SignSuisse clips "
+                             "of one annotator")
     parser.add_argument("--out", type=Path, default=None, help="write results as JSON")
     args = parser.parse_args()
+    if args.where is not None and "=" not in args.where:
+        parser.error(f"--where takes KEY=VALUE, not {args.where!r}")
+    where = tuple(args.where.split("=", 1)) if args.where is not None else None
 
     decoder = get_decoder(args.decode) if args.decode else None
-    rows = [score_file(path, annotated_only=not args.all_clips, decoder=decoder)
+    rows = [score_file(path, annotated_only=not args.all_clips, decoder=decoder, where=where)
             for path in args.predictions]
     if args.mean:
         rows.append(mean_row(rows))
+    if where is not None:
+        print(f"clips whose group holds {args.where}")
     print(format_table(rows))
 
     if args.per_clip:
@@ -306,7 +341,7 @@ def main() -> None:
             print(f"\nper clip — {payload.get('model', path.stem)}"
                   + (f" [{decoder.name}]" if decoder else ""))
             scored = []
-            for clip in payload["clips"]:
+            for clip in selected(payload["clips"], where, path):
                 if not clip["gold_ms"].get("sign"):
                     continue
                 result = score_clip(clip, "sign", decoder)

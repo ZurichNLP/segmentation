@@ -283,3 +283,49 @@ Both YouTube columns come from [`eval_youtube.py`](eval_youtube.py) on the writt
 Each run writes two figures per validation set beside its checkpoints, and logs them to W&B: `segments_<set>_phrase_120s.png` is two minutes of ribbons, `segments_<set>_phrase_1024f.png` one 1024-frame window with a keyframe strip and the subtitle text. See [`plot_segmentation.py`](plot_segmentation.py).
 
 \* Their best YouTube-ASL row, Table 3 ([notes](../literature/2025-temporal-boundary-identification/)), scored on **their** YouTube-ASL split, not ours: ASL alone against our 56 languages, ResNet-101 over RGB and optical flow against MediaPipe pose, and their own decoding. Not a like-for-like score, but the only published point on subtitle-supervised YouTube segmentation.
+
+## Zero-shot on SignSuisse (DSGS)
+
+The models of the [ablations on the Public DGS Corpus](#ablations-on-the-public-dgs-corpus) and of the [pretraining on YouTube](#runs), under the same names, groups and decoders, on the 100 validation clips of SignSuisse ([`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py)), a corpus none of them was trained on: 50 clips of each of its two annotators, JV and ME. **Validation numbers**, scored by `benchmark/score.py` like every row, for each annotator (`--where annotator=JV`, `--where annotator=ME`) and for both; the 400 test clips are for the final benchmark only. SignSuisse has no phrase gold, so only the sign columns are given. A run whose model is no longer kept has no row: `00_2026_baseline`, the `01` runs and rows 1–10 of the pretraining.
+
+Two annotators segmented different clips, each clip once, and both leave a gap between signs, but of different sizes: on the 100 validation clips, a median gap of 200 ms for JV and 50 ms for ME, and median signs of 350 and 530 ms. Rows are given for each annotator and for both; they are not an agreement between annotators.
+
+The first row is the inner-frame oracle: for each gold span, the frames whose instants lie in it, scored as a model is; it has no frame F1. It is a reference, not a ceiling: a model of the nearest frames scores above it.
+
+| | JV | | | | | ME | | | | | Both | | | | |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Run** | **F1-ma** | **F1-mi** | **IoU** | **%** | **mF1S** | **F1-ma** | **F1-mi** | **IoU** | **%** | **mF1S** | **F1-ma** | **F1-mi** | **IoU** | **%** | **mF1S** |
+| *— reference: gold only, no model —* | | | | | | | | | | | | | | | |
+| inner-frame oracle | — | — | 0.907 | 1.000 | 0.961 | — | — | 0.942 | 1.000 | 0.992 | — | — | 0.924 | 1.000 | 0.977 |
+| *— baselines from 2023: original v2023 pipeline, threshold decoding —* | | | | | | | | | | | | | | | |
+| 2023 E1s (60/50, 90/90) | 0.579 | 0.688 | 0.657 | 1.195 | 0.526 | 0.404 | 0.521 | 0.596 | 1.126 | 0.373 | 0.491 | 0.605 | 0.626 | 1.160 | 0.448 |
+| 2023 E4s (60/50, 80/80) | 0.593 | 0.704 | 0.683 | 1.200 | 0.548 | 0.421 | 0.546 | 0.626 | 1.158 | 0.403 | 0.507 | 0.625 | 0.655 | 1.179 | 0.474 |
+| 2023 E1s (50/50, 50/50) | 0.579 | 0.688 | 0.666 | 1.273 | 0.518 | 0.404 | 0.521 | 0.611 | 1.181 | 0.390 | 0.491 | 0.605 | 0.638 | 1.227 | 0.453 |
+| 2023 E4s (50/50, 50/50) | 0.593 | 0.704 | 0.699 | 1.280 | 0.538 | 0.421 | 0.546 | 0.637 | 1.226 | 0.414 | 0.507 | 0.625 | 0.668 | 1.253 | 0.475 |
+| *— baselines —* | | | | | | | | | | | | | | | |
+| 2026 shipped | 0.584 | 0.822 | 0.709 | 1.073 | 0.606 | 0.419 | 0.655 | 0.557 | 1.039 | 0.323 | 0.502 | 0.739 | 0.633 | 1.056 | 0.462 |
+| *— recipe of `00_2026_baseline`, no class weights, B-ignoring decoder —* | | | | | | | | | | | | | | | |
+| `06_dgs_like_00` | 0.582 | 0.796 | 0.687 | 1.115 | 0.559 | 0.416 | 0.635 | 0.554 | 1.083 | 0.307 | 0.499 | 0.716 | 0.620 | 1.099 | 0.430 |
+| *— class weights, B-honouring decoder —* | | | | | | | | | | | | | | | |
+| `03_dgs_scratch_s42` | 0.549 | 0.622 | 0.690 | 1.457 | 0.522 | 0.401 | 0.483 | 0.718 | 1.373 | 0.497 | 0.475 | 0.552 | 0.704 | 1.415 | 0.509 |
+| `05_dgs_w1-5-1_s42` | 0.589 | 0.762 | 0.398 | 0.822 | 0.373 | 0.367 | 0.537 | 0.296 | 0.769 | 0.166 | 0.478 | 0.650 | 0.347 | 0.795 | 0.267 |
+| `05_dgs_w1-20-1_s42` | 0.503 | 0.571 | 0.628 | 1.687 | 0.382 | 0.375 | 0.432 | 0.677 | 1.598 | 0.342 | 0.439 | 0.501 | 0.652 | 1.642 | 0.362 |
+| `05_dgs_w2-80-1_s42` | 0.438 | 0.497 | 0.661 | 1.402 | 0.483 | 0.295 | 0.306 | 0.652 | 1.343 | 0.427 | 0.367 | 0.402 | 0.657 | 1.373 | 0.455 |
+| *— recipes of earlier rows, no class weights, B-honouring decoder —* | | | | | | | | | | | | | | | |
+| `04_dgs_like_00_s42` | 0.577 | 0.799 | 0.179 | 0.262 | 0.252 | 0.427 | 0.670 | 0.118 | 0.189 | 0.097 | 0.502 | 0.735 | 0.148 | 0.225 | 0.175 |
+| `04_dgs_noweights_nodrop_video_s42` | 0.534 | 0.772 | 0.036 | 0.076 | 0.061 | 0.398 | 0.624 | 0.038 | 0.085 | 0.030 | 0.466 | 0.698 | 0.037 | 0.081 | 0.045 |
+| *— from scratch and from YouTube row 11, weights 1,5,1, B-honouring decoder —* | | | | | | | | | | | | | | | |
+| `06_dgs_control` | 0.603 | 0.766 | 0.516 | 0.963 | 0.467 | 0.375 | 0.541 | 0.410 | 0.935 | 0.243 | 0.489 | 0.653 | 0.463 | 0.949 | 0.352 |
+| `06_dgs_from_youtube` | 0.611 | 0.775 | 0.412 | 0.900 | 0.388 | 0.398 | 0.573 | 0.371 | 0.949 | 0.221 | 0.504 | 0.674 | 0.392 | 0.924 | 0.301 |
+| *— learning rate when finetuning from YouTube row 11, seed 42, B-honouring decoder —* | | | | | | | | | | | | | | | |
+| `06_dgs_from_youtube_s42` | 0.593 | 0.754 | 0.390 | 1.000 | 0.316 | 0.389 | 0.551 | 0.350 | 1.053 | 0.176 | 0.491 | 0.652 | 0.370 | 1.026 | 0.243 |
+| `07_dgs_from_youtube_bb03_s42` | 0.619 | 0.792 | 0.307 | 0.656 | 0.372 | 0.400 | 0.590 | 0.247 | 0.657 | 0.169 | 0.509 | 0.691 | 0.277 | 0.656 | 0.269 |
+| `07_dgs_from_youtube_bb01_s42` | 0.597 | 0.764 | 0.295 | 0.599 | 0.345 | 0.378 | 0.545 | 0.289 | 0.738 | 0.174 | 0.488 | 0.654 | 0.292 | 0.668 | 0.254 |
+| `07_dgs_from_youtube_bb001_s42` | 0.558 | 0.709 | 0.393 | 0.738 | 0.356 | 0.400 | 0.548 | 0.390 | 0.815 | 0.276 | 0.479 | 0.629 | 0.392 | 0.776 | 0.314 |
+| `07_dgs_from_youtube_lr3e-4_s42` | 0.609 | 0.780 | 0.362 | 0.795 | 0.381 | 0.394 | 0.576 | 0.323 | 0.802 | 0.202 | 0.501 | 0.678 | 0.342 | 0.799 | 0.289 |
+| *— pretraining on YouTube (row 11), phrase level only: its sign head was never trained, B-honouring decoder —* | | | | | | | | | | | | | | | |
+| `02_pretrain_youtube_repro` | 0.231 | 0.337 | 0.281 | 0.301 | 0.071 | 0.234 | 0.448 | 0.355 | 0.375 | 0.127 | 0.233 | 0.392 | 0.318 | 0.338 | 0.100 |
+
+The predictions of the 2023 E4s model (`SIGN_AUTO`) were visible to the annotators above the tier they annotated, and the annotation guide presents them as a possible first proposal, so the gold is not independent of that model. Those predictions were made by `datasets/signsuisse/run_2023_segmentation.py`, a copy of v2023 `bin.py`, with pose-format 0.15.0. The 2023 rows here run the benchmark's v2023 pipeline with pose-format 0.3.2, so they are not the predictions the annotators saw. This was checked on three validation clips: under 0.3.2 the two scripts give the same output, and the difference comes from the pose-format version.
+
+A mean row is printed by `score.py --mean` from the prediction files of its seeds. The 25 files, `experiments/predictions/signsuisse_*.json`, were written on CPU by `benchmark/predict_2026.py` in `sas` and `benchmark/predict_2023.py` in `sas2023`, on commit `71cca19`; each records its model, split and decoder or thresholds, and the commands are in the description of pull request #34.

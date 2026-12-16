@@ -42,6 +42,8 @@ dependencies:
       # reading video frames (NCSLGR .mov) for annotation visualisation
       - imageio
       - imageio-ffmpeg
+      # the exact frame rate of a SignSuisse video (datasets/signsuisse/load.py)
+      - av
       # the 2026 model, its preprocessing and the shipped dist/2026 weights.
       # Installed from the checkout one level up, so a local edit to the model
       # code is picked up without reinstalling.

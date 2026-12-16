@@ -53,11 +53,8 @@ confused — by an annotator or by a later scoring script, which selects tiers b
 name and needs no external bookkeeping.
 
 SIGN_MANUAL is deliberately created empty rather than pre-filled with SIGN_AUTO.
-Correcting predictions is faster, but it anchors annotators to the model's
-boundaries, and the resulting gold standard would inherit the very biases the
-evaluation is meant to measure. Annotating from scratch keeps the evaluation
-independent; SIGN_AUTO is there for reference and comparison, not as a starting
-point.
+SIGN_AUTO is visible above it, and the annotation guide presents it as a possible
+first proposal, so the gold in SIGN_MANUAL is not independent of that model.
 
 The video is linked by a relative path (`./<id>.mp4`), so a .eaf and its .mp4
 opened from the same folder resolve with no prompt.
@@ -66,7 +63,6 @@ opened from the same folder resolve with no prompt.
 from __future__ import annotations
 
 import argparse
-import csv
 import importlib.util
 import subprocess
 import sys
@@ -84,22 +80,12 @@ from pose_format.utils.optical_flow import OpticalFlowCalculator
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
-
-# inside the Signsuisse folder, the key `data.signsuisse.root` of the paths file
-POSE_FOLDER = "example_mediapipe"
-VIDEO_FOLDER = "example_videos"
-
-# The DSGS test set: two translation-direction files whose id sets are disjoint,
-# 250 + 250 = 500 example sentences. example_mediapipe holds 18k poses for the
-# whole corpus, so this restriction is what keeps us on the evaluation set.
-TEST_FILES = ["metadata_test_de_dsgs.csv", "metadata_test_dsgs_de.csv"]
-EXPECTED_N = 500
+from datasets.signsuisse.load import POSE_FOLDER, SIGN_MANUAL_TIER, VIDEO_FOLDER, load_test_examples
 
 # Tier names. The _AUTO suffix marks model predictions; SIGN_MANUAL is created
 # empty for annotators to work in, so gold and predicted never get confused.
 SIGN_AUTO_TIER = "SIGN_AUTO"
 SENTENCE_AUTO_TIER = "SENTENCE_AUTO"
-SIGN_MANUAL_TIER = "SIGN_MANUAL"
 
 V2023_TAG = "v2023"
 MODEL_BLOB = "sign_language_segmentation/dist/{model}"
@@ -142,32 +128,6 @@ def extract_from_tag(blob: str, destination: Path) -> Path:
         ) from error
     destination.write_bytes(data)
     return destination
-
-
-def load_test_examples(data_dir: Path) -> dict[str, dict[str, str]]:
-    """The 500 DSGS test examples: id -> {entry, german}.
-
-    `name` is the lexicon headword (the sign the example illustrates) and
-    `example` the German sentence; both go into the ELAN file as reference tiers
-    for annotators. Uses the stdlib csv module rather than pandas to keep the
-    2023 env minimal.
-    """
-    rows: dict[str, dict[str, str]] = {}
-    total = 0
-    for name in TEST_FILES:
-        path = data_dir / name
-        if not path.exists():
-            raise SystemExit(f"missing metadata file: {path}")
-        with open(path, newline="", encoding="utf-8") as handle:
-            for row in csv.DictReader(handle):
-                total += 1
-                rows[row["id"]] = {"entry": row.get("name", ""), "german": row.get("example", "")}
-
-    if len(rows) != total:
-        raise SystemExit(f"expected disjoint id sets, found {total - len(rows)} duplicates")
-    if len(rows) != EXPECTED_N:
-        raise SystemExit(f"expected {EXPECTED_N} DSGS test ids, found {len(rows)}")
-    return rows
 
 
 def load_decoder():

@@ -2,8 +2,9 @@
 
 `hash_pick` takes a fixed number of ids from each group, chosen by hash, so that every
 group weighs the same in what is picked, whatever its share of the corpus, and so that
-what is picked never depends on the order of the files. The YouTube-SL-25 dev set is
-picked this way (`youtube_sl25/load.py`, `dev_ids`).
+what is picked never depends on the order of the files. The YouTube-SL-25 dev set
+(`youtube_sl25/load.py`, `dev_ids`) and the SignSuisse validation set
+(`signsuisse/load.py`, `split_ids`) are picked this way.
 """
 
 from __future__ import annotations

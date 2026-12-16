@@ -317,7 +317,7 @@ def test_committed_prediction_file_is_reproduced_by_the_decoder_that_made_it(pat
 
     `decode` is that name. A file without it was written before 2026-09-09, when
     upstream's function was the only decoder, so it stands for `upstream`.
-    A file of `predict_dgs_2023.py` has `thresholds`: its segments come from
+    A file of `predict_2023.py` has `thresholds`: its segments come from
     probabilities it does not store, so it must name no decoder, and its labels
     are not decoded again (`score.py --decode` refuses it for the same reason).
     """

@@ -41,3 +41,5 @@ dependencies:
       - scikit-learn
       # reading the paths file, which holds every location outside the repository
       - pyyaml
+      # the exact frame rate of a SignSuisse video (datasets/signsuisse/load.py)
+      - av

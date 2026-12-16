@@ -8,6 +8,8 @@ Inference-only evaluation: run existing models over the curated datasets, score 
 
 Same rule [`../metrics/`](../metrics/) follows for metric definitions. It fixes the clip list, split, filters and gold: the annotated times. IoU, `%` and mF1S are computed in time, so every model runs at its own frame rate and is scored against the same gold ([`../metrics/`](../metrics/README.md#in-time)). Frame F1 is computed on each model's own frames and labels, and is not comparable between frame rates. A newer model is measured against those whether or not it was built for them.
 
+SignSuisse (DSGS) is scored by the same protocol, as a zero-shot set: no model is trained on it, its 100 validation clips, 50 of each annotator, serve the reports of [`../experiments/`](../experiments/README.md#zero-shot-on-signsuisse-dsgs) and its 400 test clips the final benchmark only, and it has no phrase gold, so its phrase columns stay blank.
+
 A model's dedicated **preprocessing is not part of the protocol**: that is the model, not the measurement.
 
 Nor is its **decoder**, the step from the label of each frame to segments ([`../metrics/`](../metrics/README.md#decoders)): it belongs to the row. Rows are reported by one rule: a model trained **without class weights** with the `b-ignoring` decoder, a model trained **with class weights** with the `b-honouring` decoder. A model trained without class weights predicts few B, and `b-honouring` opens a segment only on a B. No script applies the rule: the person who launches a run or scores a checkpoint chooses with `--decode`. Frame F1 does not depend on the decoder; IoU, `%` and mF1S do.
@@ -23,22 +25,26 @@ Nor is its **decoder**, the step from the label of each frame to segments ([`../
 
 ```bash
 conda activate sas2023                                    # the 2023 model only
-python benchmark/predict_dgs_2023.py --split test --model model_E4s-1.pth
+python benchmark/predict_2023.py --split test --model model_E4s-1.pth
 
 conda activate sas                                        # the 2026 model + scoring
-python benchmark/predict_dgs_2026.py --split test
+python benchmark/predict_2026.py --split test
 python benchmark/score.py benchmark/predictions/*.json
 ```
 
-`predict_dgs_2026.py` decodes with the decoder named by `--decode`, else with the one kept in the checkpoint (a checkpoint of ours keeps the decoder of its training run), else with `b-honouring`. The shipped model, which is what runs without `--model`, keeps no decoder, since its `config.json` is upstream's: the script takes `b-ignoring` for it, the decoder it ships with. The prediction file names its decoder under `decode`.
+`--dataset signsuisse` makes `predict_2026.py` and `predict_2023.py` predict the SignSuisse (DSGS) clips of [`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py) instead of the Public DGS Corpus, `dgs_corpus`, the default: `--dataset` takes the names of `BENCHMARK` in [`../datasets/__init__.py`](../datasets/__init__.py). The options of the DGS clips of `predict_2026.py`, `--source`, `--fps` and `--phrase`, are refused with another dataset.
 
-`score.py` scores the segments stored in a prediction file. With `--decode <name>` it scores the stored frame labels instead, decoded again with that [decoder](../metrics/README.md#decoders), so one file serves every decoder: `python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept`. The file is not changed, and the row names the decoder. It is for a file of `predict_dgs_2026.py`, whose segments were decoded from its stored labels. A file whose `thresholds` are not empty is refused: `predict_dgs_2023.py` decodes its segments from the probabilities with thresholds and stores only the argmax as labels, so `--decode` must not be pointed at `benchmark/predictions/*.json`.
+`predict_2026.py` decodes with the decoder named by `--decode`, else with the one kept in the checkpoint (a checkpoint of ours keeps the decoder of its training run), else with `b-honouring`. The shipped model, which is what runs without `--model`, keeps no decoder, since its `config.json` is upstream's: the script takes `b-ignoring` for it, the decoder it ships with. The prediction file names its decoder under `decode`.
+
+`score.py` scores the segments stored in a prediction file. With `--decode <name>` it scores the stored frame labels instead, decoded again with that [decoder](../metrics/README.md#decoders), so one file serves every decoder: `python benchmark/score.py experiments/predictions/05_dgs_w1-5-1_s42.json --decode i-runs-kept`. The file is not changed, and the row names the decoder. It is for a file of `predict_2026.py`, whose segments were decoded from its stored labels. A file whose `thresholds` are not empty is refused: `predict_2023.py` decodes its segments from the probabilities with thresholds and stores only the argmax as labels, so `--decode` must not be pointed at `benchmark/predictions/*.json`.
 
 `--mean` adds one row under the files' rows: the mean of their unrounded values, rounded once. It is the row of an experiment run with several seeds ([`../experiments/`](../experiments/README.md#ablations-on-the-public-dgs-corpus)), labelled with the run's name, for example `06_dgs_control (mean of 3)`. It stops with an error unless the files, two or more, are seeds of one run: each model name ends in a different `_s<seed>`, and the name without it, the dataset, split, thresholds and decoder are the same. Each file is scored as it is without the option.
 
+`--where KEY=VALUE` scores only the clips whose `group` holds KEY with the value VALUE: a SignSuisse clip keeps its annotator there, so `--where annotator=JV` gives the rows of the clips of one annotator. It works with `--mean`, and a file in which no clip meets the condition is refused.
+
 `redecode.py` changes the decoder that a prediction file is stored with. Its docstring, which `python benchmark/redecode.py --help` prints, says what it does, when to use it and when not.
 
-Clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels, with the gold spans as annotated, in whole milliseconds (`gold_ms`).
+For the Public DGS Corpus, clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels, with the gold spans as annotated, in whole milliseconds (`gold_ms`).
 
 The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `data.public_dgs_corpus.downloads`: see Locations in [`../README.md`](../README.md). The prediction scripts take no option for them; `python -m paths data.public_dgs_corpus.downloads` shows the folder in use.
 
@@ -109,7 +115,7 @@ We use the **2023 gloss extent** for every row in our benchmark table above.
 
 IoU is compared against the tuned-decoding rows (E1s\*/E4s\*), which is what we run; frame F1 is decoding-independent.
 
-`predict_dgs_2023.py` **drives the original v2023 code**. A few noted details:
+`predict_2023.py` **drives the original v2023 code**. A few noted details:
 
 - `tfds_dataset.py` imports **its own `pose_utils`**, not pose-format's — its `pose_hide_legs` zeroes eight leg points *and* their confidences. The same-named pose-format helper costs ~0.07 frame F1.
 - **`pose-format` version matters**: v2023 pinned `>=0.3.2`, 0.9.0 changes the scores. `sas2023` pins 0.3.2.
@@ -117,6 +123,7 @@ IoU is compared against the tuned-decoding rows (E1s\*/E4s\*), which is what we 
 - **Frame F1 compares argmax of raw probabilities against `build_bio` labels**, never decoded segments.
 - Its macro F1 passes **no label set**, averaging only over present classes; `score.py` passes `labels=None` to match.
 - `<cmdp:Task>Joke</cmdp:Task>` documents are dropped, taking the test split from 10 documents to 9.
+- **Another dataset than DGS has no TFDS build**: how the script reads its clips is in its docstring, under "Another dataset".
 
 ### The 2026 model (unconfirmed)
 
