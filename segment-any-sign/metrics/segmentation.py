@@ -241,14 +241,15 @@ def segment_percentage(segments: Sequence[Segment],
 def whole_ms(spans) -> list[dict]:
     """Gold spans in seconds, as whole milliseconds: `{"start": ms, "end": ms}`.
 
-    The spans of `sign_phrase_spans`, and those of the v2023 dataset, are the ELAN
-    times of the annotation divided by 1000. This gives back those whole
+    The spans of `sign_phrase_spans`, those of the v2023 dataset and those of the
+    SignSuisse loader (`gold`) are the ELAN times of the annotation divided by 1000. This gives back those whole
     milliseconds, in the same order, a span annotated twice kept twice. A bound
     that is not a whole millisecond stops with an error: it is never rounded.
     """
-    # shortcut: whole milliseconds only, which every DGS bound is (ELAN keeps whole
-    # milliseconds); an annotation made on the frame instants of a 24 fps video has
-    # bounds with decimals, and `whole_ms` and its loader need exact fractions instead
+    # shortcut: whole milliseconds only, which every DGS and SignSuisse bound is, also
+    # on 24 fps videos, since ELAN keeps whole milliseconds; an annotation that keeps the
+    # frame instants of a 24 fps video has bounds with decimals, and `whole_ms` and its
+    # loader need exact fractions instead
     out = []
     for span in spans:
         bounds = []

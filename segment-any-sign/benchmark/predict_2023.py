@@ -44,8 +44,9 @@ the pose after it, and the gold in frames (`to_frames`) is at that rate too. v20
 takes the signs in groups and makes a phrase of each group, from its first sign to
 its last; the signs of a clip are one group, and the phrase that group makes is
 removed: no phrase spans, phrase labels all O. A clip whose loader gives phrase spans
-is refused, since that phrase would not be the annotated one. The file names the loader's folder under `dataset`, keeps each clip's rate as the
-loader gives it (for SignSuisse an int or `"p/q"`), and its `group`.
+is refused, since that phrase would not be the annotated one. The file names the
+loader's folder under `dataset`, keeps each clip's rate as the loader gives it (for
+SignSuisse an int or `"p/q"`), and its `group`.
 
 Output is one JSON per run, holding gold and predicted segments plus frame-level
 BIO labels, and the gold spans as annotated, in whole milliseconds (`gold_ms`, from

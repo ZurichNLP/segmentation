@@ -150,7 +150,7 @@ def perfect_model(name: str, where: tuple[str, str] | None = None, nearest: bool
         for clip in selected(payload["clips"], where, name):
             if not clip["gold_ms"][level]:
                 continue
-            fps, last = Fraction(clip["fps"]), clip["num_frames"] - 1    # 50.0 or 25, exact
+            fps, last = Fraction(clip["fps"]), clip["num_frames"] - 1    # exact
             spans = dict.fromkeys((s["start"], s["end"]) for s in clip["gold_ms"][level])
             frames = [{"start": min(first(start * fps / 1000), last),
                        "end": min(final(end * fps / 1000), last)} for start, end in spans]
