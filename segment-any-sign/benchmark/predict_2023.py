@@ -161,7 +161,7 @@ def main() -> None:
     parser.add_argument("--dataset", default="dgs_corpus", choices=sorted(BENCHMARK),
                         help="the benchmark dataset, by its name in datasets.BENCHMARK "
                              "(default: dgs_corpus)")
-    parser.add_argument("--split", default="test", choices=["train", "validation", "test"])
+    parser.add_argument("--split", required=True, choices=["train", "validation", "test"])
     parser.add_argument("--model", default="model_E4s-1.pth",
                         choices=["model_E1s-1.pth", "model_E4s-1.pth", "model.pth"])
     parser.add_argument("--sign-b", type=float, default=DEFAULT_SIGN[0])

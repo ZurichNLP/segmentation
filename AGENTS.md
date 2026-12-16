@@ -76,8 +76,8 @@ run from inside `segment-any-sign/`.
   branch. `ruff` is pinned in `segment-any-sign/environment.yml`; outside that
   environment, install the same version, because the default rules change between versions.
 - Benchmark and scoring: see `segment-any-sign/benchmark/README.md`. The commands in that
-  README use the test split and the prediction scripts default to it, so always pass
-  `--split` explicitly (see Evaluation rules).
+  README use the test split, and the prediction scripts have no default for `--split`:
+  always pass it explicitly (see Evaluation rules).
 - Training: see the docstring of `segment-any-sign/experiments/train.py` and
   `segment-any-sign/experiments/README.md`.
 
