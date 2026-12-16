@@ -53,11 +53,8 @@ confused — by an annotator or by a later scoring script, which selects tiers b
 name and needs no external bookkeeping.
 
 SIGN_MANUAL is deliberately created empty rather than pre-filled with SIGN_AUTO.
-Correcting predictions is faster, but it anchors annotators to the model's
-boundaries, and the resulting gold standard would inherit the very biases the
-evaluation is meant to measure. Annotating from scratch keeps the evaluation
-independent; SIGN_AUTO is there for reference and comparison, not as a starting
-point.
+SIGN_AUTO is visible above it, and the annotation guide presents it as a possible
+first proposal, so the gold in SIGN_MANUAL is not independent of that model.
 
 The video is linked by a relative path (`./<id>.mp4`), so a .eaf and its .mp4
 opened from the same folder resolve with no prompt.

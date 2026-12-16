@@ -11,7 +11,7 @@ The benchmark needs **per-sign boundaries** and **poses**. The Public DGS Corpus
 | [public_dgs_corpus](public_dgs_corpus/) | DGS | ✅ 350,168 glosses | ✅ 50fps archive + 25fps TFDS | **benchmarked** |
 | [ncslgr](ncslgr/) | ASL | ⚠️ 3 files only — 157 utterances, 1,350 glosses | ❌ | needs a DAI account for the remaining XML (published corpus is 1,887 utterances / 11,854 glosses), then pose extraction from the 2,636 local videos |
 | [bsl_corpus](bsl_corpus/) | BSL | ✅ subset, 6,879 segments, 6.2 h | ❌ no video | awaiting 239 video files from UCL |
-| [signsuisse](signsuisse/) | DSGS | ✅ 500 example sentences, 3,657 signs, one annotator per clip (JV 250, ME 250) | ✅ on the share | benchmarked zero-shot: 100 validation clips, 400 test |
+| [signsuisse](signsuisse/) | DSGS | ✅ 500 example sentences, 3,657 signs, one annotator per clip (JV 250, ME 250) | ✅ on the share | zero-shot: validation rows for 100 clips ([`../experiments/`](../experiments/README.md#zero-shot-on-signsuisse-dsgs)); the 400 test clips are kept for the final benchmark |
 | [how2sign](how2sign/) | ASL | ❌ sentence-timed only, unreleased | ❌ | no per-sign timings exist; phrase level only |
 | [mediapi_skel](mediapi_skel/) | LSF | ❌ none | ✅ skeletons | no glosses at all; phrase/subtitle level only |
 
