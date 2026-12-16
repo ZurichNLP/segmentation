@@ -40,11 +40,14 @@ These flags are ours and are stripped before upstream parses:
 
 A dry run or any `--limit` run is named `_scratch_*`, so its artefacts are
 self-evidently throwaway; a dry run also deletes its own run directory.
-    --select-on {mean_mf1s,hm_iou}
+    --select-on {mean_mf1s,hm_iou,sign_mf1s,phrase_mf1s}
                                   what the best checkpoint maximises. Default is
                                   the mean of sign and phrase mF1S, over the
                                   levels the run trains and the first validation
-                                  set annotates; upstream used hm_iou.
+                                  set annotates; upstream used hm_iou;
+                                  sign_mf1s and phrase_mf1s select on one level
+                                  while both are trained. A value whose level is
+                                  not among those of that mean is refused.
     --decode {b-honouring,b-ignoring,i-runs-kept}
                                   the decoder of the run (../metrics/decoders.py):
                                   how predicted labels become segments at
@@ -120,6 +123,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
+
+#: Each value of `--select-on`: the metric the best checkpoint maximises, and the
+#: levels it needs, which must be among those the mean mF1S of the first
+#: validation set runs over (trained by the run, annotated by the set).
+#: `validation_hm_iou` is logged inside upstream's `validation_step`, which
+#: ValidationMetricsModel overrides and never calls, so ours is monitored instead.
+SELECTION = {"mean_mf1s": ("validation_mean_mf1s", ()),
+             "hm_iou": ("validation_hm_iou_ours", ("sign", "sentence")),
+             "sign_mf1s": ("validation_sign_mf1s", ("sign",)),
+             "phrase_mf1s": ("validation_phrase_mf1s", ("sentence",))}
 
 
 def project_parser() -> argparse.ArgumentParser:
@@ -199,12 +212,12 @@ def project_parser() -> argparse.ArgumentParser:
                            "for inverse weighting to be safe on those two. An "
                            "explicit 'O,B,I' triple sets the weights by hand, "
                            "e.g. '2,20,1'")
-    ours.add_argument("--select-on", default="mean_mf1s",
-                      choices=["mean_mf1s", "hm_iou"],
+    ours.add_argument("--select-on", default="mean_mf1s", choices=list(SELECTION),
                       help="checkpoint selection metric (default mean_mf1s: the "
                            "mean of mF1S over the levels the run trains and the "
                            "first validation set annotates; hm_iou is upstream's, "
-                           "and needs both heads)")
+                           "and needs both heads; sign_mf1s and phrase_mf1s "
+                           "select on one level while both are trained)")
     ours.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
                       help="the decoder of the run: how predicted labels become "
                            "segments at validation, and so what the selection "
@@ -457,10 +470,13 @@ def main() -> None:
                 f"on nothing. Leave it out of --val-datasets.")
     args.dev_filter = mine.dev_filter
     args.sample_schedule = mine.sample_schedule
-    if levels != "both" and mine.select_on == "hm_iou":
-        raise SystemExit("--select-on hm_iou needs both heads; it is the "
-                         "harmonic mean of sign and phrase IoU. Use "
-                         "--select-on mean_mf1s with --levels " + levels)
+    monitor, needs = SELECTION[mine.select_on]
+    averaged = set(ValidationMetricsModel.levels) & set(ValidationMetricsModel.val_dataset_levels[0])
+    if missing := [OUR_NAME[level] for level in needs if level not in averaged]:
+        raise SystemExit(
+            f"--select-on {mine.select_on} needs the {' and '.join(missing)} level, which is "
+            f"not among those the run trains (--levels {levels}) and {val_names[0]}, the "
+            f"first validation set, annotates. Choose another --select-on.")
     if mine.max_steps is None:
         # YouTube is ~40x the data, so it gets a longer budget by default.
         # 40k rather than more: across three pretraining runs the selected
@@ -633,11 +649,6 @@ def main() -> None:
                 print(f"cleaned up {run_dir}")
         return
 
-    # `validation_hm_iou` is logged inside upstream's `validation_step`, which
-    # ValidationMetricsModel overrides and never calls — monitoring that name
-    # would watch a metric nothing produces. Ours is logged in its place.
-    monitor = {"mean_mf1s": "validation_mean_mf1s",
-               "hm_iou": "validation_hm_iou_ours"}[mine.select_on]
     print(f"  selection    {monitor} (max)\n")
 
     link_slurm_log(run_dir)

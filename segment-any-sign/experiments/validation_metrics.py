@@ -23,7 +23,9 @@ segments, so unlike IoU it penalises the merging the 2026 model shows; selecting
 on it picks checkpoints that segment rather than merely cover. Two consequences
 worth stating: our checkpoints are no longer selected the way the published 2026
 model was, and the mean is dominated by the sign level, since phrase mF1S runs
-far lower. `--select-on hm_iou` restores upstream's choice.
+far lower. `--select-on hm_iou` restores upstream's choice; `--select-on
+sign_mf1s` or `phrase_mf1s` selects on one level's mF1S, which validation logs for
+each level of the mean, 0.0 when no clip was scored at it.
 
 **IoU, `%` and mF1S are computed on the segments of the decoder of the run**
 ([`../metrics/decoders.py`](../metrics/decoders.py)), which `train.py` sets from
@@ -409,6 +411,14 @@ class ValidationMetricsModel(PoseTaggingModel):
         annotated = self.levels if annotated is None else annotated
         supervised = [our for our, upstream in (("sign", "sign"), ("phrase", "sentence"))
                       if upstream in self.levels and upstream in annotated]
+        # At validation the mF1S of each level of the mean is logged at every
+        # validation, 0.0 when no clip was scored at it, the value the mean
+        # counts: `--select-on sign_mf1s` monitors it, and a monitored metric
+        # must exist from the first validation, or EarlyStopping stops the run.
+        if prefix.startswith("validation"):
+            for our in supervised:
+                if our not in mf1s:
+                    self.log(f"{prefix}_{our}_mf1s", 0.0, prog_bar=False)
         # At train time, log only when a batch was actually scored. Testing the
         # sign bucket specifically would never fire in a phrase-only run, which
         # silently dropped `train_mean_mf1s` from exactly the runs that have one

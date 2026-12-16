@@ -16,7 +16,9 @@ without one the row says so, to be filled in. The rows of this table are scored
 with the decoder `b-honouring`, and a row scored that way says nothing about it.
 A row scored with another decoder says which in its `change` cell, so that it is
 not read against the others: the scores name their decoder, and it is read from
-them. A run already in the table is left
+them. A row whose checkpoint was selected on another metric than
+`validation_mean_mf1s` names that metric in its `change` cell too, read from the
+record of the run that the checkpoint keeps. A run already in the table is left
 alone, so re-running is safe. Two runs finishing at once take a file lock rather
 than each writing over the other's row.
 """
@@ -76,6 +78,19 @@ def decoder_note(youtube: dict, dgs_decode: str | None) -> str:
     return "decoder " + ", ".join(f"{found} on {where}" for found, where in parts)
 
 
+#: the metric every row of the table so far was selected on: a row selected on it says nothing
+USUAL_SELECTION = "validation_mean_mf1s"
+
+
+def selection_note(monitor: str | None) -> str:
+    """What the `change` cell says about the metric that selected the checkpoint, or "".
+
+    `monitor` is `monitor_metric` of the record of the run in the checkpoint, or None
+    for a checkpoint without the record, of which nothing is said.
+    """
+    return "" if monitor in (None, USUAL_SELECTION) else f"selected on `{monitor}`"
+
+
 def build_row(number: int, run: str, note: str, step: int,
               youtube: dict, dgs: dict | None) -> str:
     cells = [str(number), f"`{run}`", note, f"{step:,}",
@@ -131,8 +146,8 @@ def main() -> None:
     run_dir = paths.output("dist") / args.run
     run_id = args.run.rsplit("-", 1)[0]
     checkpoint = newest_checkpoint(run_dir, "best")
-    step = int(torch.load(checkpoint, map_location="cpu",
-                          weights_only=False)["global_step"])
+    state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    step = int(state["global_step"])
 
     youtube_path = args.youtube or run_dir / "youtube_dev.json"
     youtube = json.loads(youtube_path.read_text())
@@ -146,6 +161,8 @@ def main() -> None:
     note = args.note.strip() or "*(describe the change)*"
     if decoder := decoder_note(youtube, dgs_decode):
         note = f"{note}; {decoder}"
+    if selection := selection_note(state.get("run_config", {}).get("monitor_metric")):
+        note = f"{note}; {selection}"
     with open(args.readme, "r+", encoding="utf-8") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         text, row = insert_row(

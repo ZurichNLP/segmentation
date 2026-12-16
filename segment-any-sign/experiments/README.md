@@ -262,7 +262,7 @@ All phrase level, all dev. **In domain** is the YouTube-SL-25 dev set, given twi
 | 10 | `02_pretrain_youtube_padding_refactor-2026.09.15` | as 9, plus padding masked end to end ([`masked_model.py`](masked_model.py)), 40k steps | 14,824 | 0.533 | 0.843 | 1.141 | 0.373 | 0.516 | 0.829 | 1.090 | 0.338 | 0.298 | 0.584 | 0.942 | **0.245** |
 | 11 | `02_pretrain_youtube_repro-2026.11.23` | as 10, run again by gsantm on commit 11a152a | 20,433 | 0.538 | 0.864 | 1.213 | 0.374 | 0.519 | 0.856 | 1.170 | 0.336 | 0.311 | 0.569 | 0.969 | 0.236 |
 
-`step` is the optimiser step of the selected checkpoint, chosen on `validation_mean_mf1s`, not the step the run stopped at — every run so far selected between 8k and 23k, so the back half of each bought nothing. `%` is best nearest **1**.
+`step` is the optimiser step of the selected checkpoint, chosen on `validation_mean_mf1s` unless the `change` cell names another metric (`--select-on`), not the step the run stopped at — every run so far selected between 8k and 23k, so the back half of each bought nothing. `%` is best nearest **1**.
 
 Row 11 repeats row 10, most likely with the same seed (`--seed` defaults to 42), so the gap between them is run-to-run spread. Bold marks cover rows 1–10.
 
