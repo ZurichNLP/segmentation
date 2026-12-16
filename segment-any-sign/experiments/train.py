@@ -42,8 +42,9 @@ A dry run or any `--limit` run is named `_scratch_*`, so its artefacts are
 self-evidently throwaway; a dry run also deletes its own run directory.
     --select-on {mean_mf1s,hm_iou}
                                   what the best checkpoint maximises. Default is
-                                  the mean of sign and phrase mF1S; upstream used
-                                  hm_iou.
+                                  the mean of sign and phrase mF1S, over the
+                                  levels the run trains and the first validation
+                                  set annotates; upstream used hm_iou.
     --decode {b-honouring,b-ignoring,i-runs-kept}
                                   the decoder of the run (../metrics/decoders.py):
                                   how predicted labels become segments at
@@ -161,7 +162,8 @@ def project_parser() -> argparse.ArgumentParser:
     ours.add_argument("--val-datasets", default=None,
                       help="comma-separated datasets to validate on. The FIRST is "
                            "in-domain and supplies the selection metric; the rest "
-                           "are logged for information. Defaults to --datasets")
+                           "are logged for information. Each must annotate a level "
+                           "the run trains. Defaults to --datasets")
     ours.add_argument("--max-steps", type=int, default=None,
                       help="total optimiser steps, the unit that compares across "
                            "datasets — DGS gives 10 steps/epoch, YouTube ~600, so "
@@ -200,8 +202,9 @@ def project_parser() -> argparse.ArgumentParser:
     ours.add_argument("--select-on", default="mean_mf1s",
                       choices=["mean_mf1s", "hm_iou"],
                       help="checkpoint selection metric (default mean_mf1s: the "
-                           "mean of mF1S over the supervised levels; hm_iou is "
-                           "upstream's, and needs both heads)")
+                           "mean of mF1S over the levels the run trains and the "
+                           "first validation set annotates; hm_iou is upstream's, "
+                           "and needs both heads)")
     ours.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
                       help="the decoder of the run: how predicted labels become "
                            "segments at validation, and so what the selection "
@@ -435,6 +438,23 @@ def main() -> None:
                                      "sign": ("sign",),
                                      "phrase": ("sentence",)}[levels]
     args.levels = levels
+    # The mean mF1S of a validation set runs over the levels the run trains and
+    # the set annotates, the `levels` of its adapter (dataset_adapter.py). A set
+    # that annotates none of them would be scored on nothing.
+    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
+    if unknown := [name for name in val_names if name not in DATASET_REGISTRY]:
+        raise SystemExit(f"--val-datasets: no dataset {', '.join(unknown)}; the "
+                         f"datasets are {', '.join(sorted(DATASET_REGISTRY))}")
+    ValidationMetricsModel.val_dataset_levels = tuple(
+        DATASET_REGISTRY[name].levels for name in val_names)
+    from experiments.validation_metrics import LEVELS as OUR_NAME
+    for name, annotated in zip(val_names, ValidationMetricsModel.val_dataset_levels):
+        if not set(annotated) & set(ValidationMetricsModel.levels):
+            raise SystemExit(
+                f"--val-datasets: {name} annotates the "
+                f"{' and '.join(OUR_NAME[level] for level in annotated)} level, which "
+                f"this run does not train (--levels {levels}), so it would be scored "
+                f"on nothing. Leave it out of --val-datasets.")
     args.dev_filter = mine.dev_filter
     args.sample_schedule = mine.sample_schedule
     if levels != "both" and mine.select_on == "hm_iou":
