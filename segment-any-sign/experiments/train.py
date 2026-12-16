@@ -288,8 +288,8 @@ def main() -> None:
     sys.argv = [sys.argv[0]] + rest
 
     # register every dataset before anything asks the registry for one
-    from experiments import dgs_dataset  # noqa: F401
-    from experiments import youtube_dataset  # noqa: F401
+    registered = registry()
+    from experiments import dgs_dataset
 
     from sign_language_segmentation.args import args
 
@@ -454,12 +454,14 @@ def main() -> None:
     # The mean mF1S of a validation set runs over the levels the run trains and
     # the set annotates, the `levels` of its adapter (dataset_adapter.py). A set
     # that annotates none of them would be scored on nothing.
-    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
-    if unknown := [name for name in val_names if name not in DATASET_REGISTRY]:
+    if unknown := [name for name in val_names if name not in registered]:
         raise SystemExit(f"--val-datasets: no dataset {', '.join(unknown)}; the "
-                         f"datasets are {', '.join(sorted(DATASET_REGISTRY))}")
+                         f"datasets are {', '.join(sorted(registered))}")
+    if registered[val_names[0]].evaluation_only:
+        raise SystemExit(f"--val-datasets: {val_names[0]} is for evaluation only and cannot "
+                         f"select the checkpoint: name it after the dataset the run trains on")
     ValidationMetricsModel.val_dataset_levels = tuple(
-        DATASET_REGISTRY[name].levels for name in val_names)
+        registered[name].levels for name in val_names)
     from experiments.validation_metrics import LEVELS as OUR_NAME
     for name, annotated in zip(val_names, ValidationMetricsModel.val_dataset_levels):
         if not set(annotated) & set(ValidationMetricsModel.levels):
@@ -668,7 +670,7 @@ def main() -> None:
     callbacks = [last_checkpoint(run_dir)]
     if not args.no_wandb:
         from experiments.plot_callback import SegmentationPlotCallback
-        callbacks.append(SegmentationPlotCallback(run_dir, val_names, monitor,
+        callbacks.append(SegmentationPlotCallback(run_dir, figure_sets(val_names), monitor,
                                                   phrase=mine.phrase))
     if mine.sample_schedule != "off":
         from experiments.sample_schedule import SampleScheduleCallback
@@ -1295,6 +1297,23 @@ def write_data_report(run_dir: Path, phrase: str) -> dict:
     return report
 
 
+def registry() -> dict:
+    """Upstream's dataset registry, with our adapters in it: importing an adapter registers it."""
+    from experiments import dgs_dataset, signsuisse_dataset, youtube_dataset
+    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
+
+    return DATASET_REGISTRY
+
+
+def figure_sets(names) -> list[str]:
+    """The validation sets among `names` whose figures a run draws.
+
+    The figures show the phrase level, so a set that does not annotate it has none:
+    `plot_segmentation.py` would draw another corpus's clips under its name.
+    """
+    return [name for name in names if "sentence" in registry()[name].levels]
+
+
 def plot_references(root: Path, split: str) -> list:
     """`--reference` arguments for whichever benchmark predictions exist.
 
@@ -1359,7 +1378,8 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         # both views, ten clips each, beside the checkpoint. A table row says a
         # model over-segments; the figures say where and against what.
         [sys.executable, str(here / "plot_segmentation.py"),
-         "--run", run_dir.name, "--datasets", plot_datasets, "--clips", "20",
+         "--run", run_dir.name, "--datasets", ",".join(figure_sets(plot_datasets.split(","))),
+         "--clips", "20",
          "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
          "--phrase", phrase] + plot_references(here.parent, split),
     ]

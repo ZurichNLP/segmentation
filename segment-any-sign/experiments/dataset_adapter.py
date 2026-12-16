@@ -2,7 +2,8 @@
 
 An adapter registers a corpus with upstream's `register_dataset`, so that
 `train.py` can train or validate on it ([`dgs_dataset.py`](dgs_dataset.py),
-[`youtube_dataset.py`](youtube_dataset.py)). Upstream's
+[`youtube_dataset.py`](youtube_dataset.py),
+[`signsuisse_dataset.py`](signsuisse_dataset.py)). Upstream's
 `BaseSegmentationDataset` takes its items: a pose file, its rate and frame
 count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
 
@@ -10,6 +11,8 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
     `sentence`). At any other level an item's labels are `UNK`, not `O`:
     upstream masks `UNK` out of the loss, and our metrics skip it, so a level
     without gold gives no signal rather than the signal "never a segment".
+  * `evaluation_only`: nothing is trained on the corpus, and it cannot be the
+    first validation set, which selects the checkpoint (`train.py`).
   * `__getitem__`: a training window under our frame-rate augmentation, tempo
     stretch or frame dropout comes from `fps_augment.load_item`, so that no
     trick moves a frame against its label; any other item is upstream's.
@@ -36,6 +39,9 @@ class ProjectDataset(BaseSegmentationDataset):
 
     #: the levels the corpus annotates, by upstream's names
     levels = ("sign", "sentence")
+
+    #: True for a corpus only evaluated on, never trained on or selected on
+    evaluation_only = False
 
     def __getitem__(self, idx: int) -> dict:
         from experiments.fps_augment import load_item, uses_ours
