@@ -129,14 +129,10 @@ def to_frames(segments_seconds, fps: float, num_frames: int) -> list[dict]:
 
 
 def v2023_datum(clip: dict) -> dict:
-    """A clip of a loader as v2023's `PoseSegmentsDataset` takes it.
-
-    The pose goes through the vendored `process_datum` as `get_tfds_dataset` calls it
-    on a TFDS record, with the clip's own arrays, rate and header, and then gets the
-    clip's exact rate back. The sign spans are one group; a clip without them has
-    none. A clip with phrase spans is refused: `PoseSegmentsDataset` makes the phrase of
-    the group from its first sign to its last, which is not the annotated phrase. Call
-    after `dgs_data.vendored()`, which makes the vendored modules importable.
+    """The datum of a clip of a loader as v2023's `PoseSegmentsDataset` takes it: `id`;
+    `pose`, after the vendored `process_datum`, at the clip's exact rate; `segments`,
+    its sign spans as one group, or none. Call it after `dgs_data.vendored()`, which
+    makes the vendored modules importable, on a clip without phrase spans.
     """
     if clip["spans"]["phrase"]:
         raise ValueError(f"clip {clip['id']} has phrase spans, which the 2023 script does not keep: "
