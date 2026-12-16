@@ -94,8 +94,12 @@ checkpoints: `best.ckpt`, written when that metric improves, and `last.ckpt`,
 the last validation, written again at every validation (`checkpoints.py`).
 
 When training ends the best checkpoint is scored **on validation**, into
-`experiments/predictions/`. Test is reserved for the one model finally reported:
-`--eval-split test` writes to `benchmark/predictions/` instead. **Test runs once**, after training, on
+`experiments/predictions/`: one file for each validation set that is a benchmark
+dataset (`datasets.BENCHMARK`), `<run>.json` for the Public DGS Corpus and
+`<set>_<run>.json` for another, as `signsuisse_<run>.json`. A run that does not
+validate on `dgs_corpus` writes no DGS file. Test is reserved for the one model finally reported:
+`--eval-split test` writes to `benchmark/predictions/` instead, for every benchmark
+set of the list. **Test runs once**, after training, on
 that checkpoint — through `benchmark/`, so the number lands on the same protocol
 as every row of the benchmark table. Results go to `dist/<run>/test_results.log`.
 
@@ -687,7 +691,7 @@ def main() -> None:
     if mine.eval_split != "none":
         evaluate_best_checkpoint(run_dir, phrase=mine.phrase,
                                  split=mine.eval_split,
-                                 plot_datasets=args.val_datasets,
+                                 val_datasets=args.val_datasets,
                                  plot_device="cuda" if str(args.device) in
                                  ("gpu", "cuda") else "cpu",
                                  note=mine.note)
@@ -1331,13 +1335,22 @@ def plot_references(root: Path, split: str) -> list:
 
 
 def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
-                             plot_datasets: str = "dgs_corpus",
+                             val_datasets: str = "dgs_corpus",
                              plot_device: str = "cpu", note: str = "") -> None:
     """Evaluate the best checkpoint, once, through the benchmark's own scripts.
 
     Shells out to `benchmark/predict_2026.py` and `score.py` rather than
     scoring inline, so a run's number and a table's number come from the same
     code and cannot drift.
+
+    The steps follow the validation sets of the run, `val_datasets`, in their
+    order. Each that is a benchmark dataset, a key of `datasets.BENCHMARK`, gets
+    a prediction file of `split` and its score. The DGS file keeps the name of
+    the run, which the tables and `add_result_row.py` read, and only DGS has a
+    choice of phrase (`--phrase`); the file of another set is
+    `<set>_<run>.json`. `youtube_25` is scored by `eval_youtube.py` and its row
+    added, on validation only. The figures are drawn for the sets that annotate
+    the phrase level (`figure_sets`).
 
     Validation predictions go to `experiments/predictions/`, test predictions to
     `benchmark/predictions/` — separate directories so that
@@ -1362,43 +1375,54 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         print(f"note: {len(candidates)} checkpoints here, testing the newest "
               f"({checkpoint.name}); others: {[c.name for c in candidates[:-1]]}")
 
+    from datasets import BENCHMARK
+
     here = Path(__file__).resolve().parent
     # the experiment id, without the date upstream appends to the directory:
     # one id names the run, the predictions and both tables
     run_id = run_dir.name.rsplit("-", 1)[0]
-    predictions = (here.parent / "benchmark" / "predictions" / f"{run_id}.json"
-                   if split == "test" else
-                   here / "predictions" / f"{run_id}.json")
-    predictions.parent.mkdir(parents=True, exist_ok=True)
-    steps = [
-        [sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
-         "--split", split, "--model", str(checkpoint), "--phrase", phrase,
-         "--label", run_id, "--out", str(predictions)],
-        [sys.executable, str(here.parent / "benchmark" / "score.py"), str(predictions)],
-        # both views, ten clips each, beside the checkpoint. A table row says a
-        # model over-segments; the figures say where and against what.
-        [sys.executable, str(here / "plot_segmentation.py"),
-         "--run", run_dir.name, "--datasets", ",".join(figure_sets(plot_datasets.split(","))),
-         "--clips", "20",
-         "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
-         "--phrase", phrase] + plot_references(here.parent, split),
-    ]
-    if split == "validation" and "youtube_25" in plot_datasets.split(","):
+    folder = (here.parent / "benchmark" / "predictions" if split == "test"
+              else here / "predictions")
+    folder.mkdir(parents=True, exist_ok=True)
+    names = val_datasets.split(",")
+
+    def predictions(name: str) -> Path:
+        return folder / (f"{run_id}.json" if name == "dgs_corpus" else f"{name}_{run_id}.json")
+
+    steps = []
+    for name in names:
+        if name in BENCHMARK:
+            steps += [[sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
+                       "--dataset", name, "--split", split, "--model", str(checkpoint),
+                       *(["--phrase", phrase] if name == "dgs_corpus" else []),
+                       "--label", run_id, "--out", str(predictions(name))],
+                      [sys.executable, str(here.parent / "benchmark" / "score.py"),
+                       str(predictions(name))]]
+    if split == "validation" and "youtube_25" in names:
         # YouTube dev on both sets: raw is what selected the checkpoint, filtered
         # is reported beside it for information
         youtube_scores = run_dir / "youtube_dev.json"
-        steps.insert(2, [sys.executable, str(here / "eval_youtube.py"),
-                         "--run", run_dir.name, "--set", "both",
-                         "--device", plot_device, "--json", str(youtube_scores)])
+        steps.append([sys.executable, str(here / "eval_youtube.py"),
+                      "--run", run_dir.name, "--set", "both",
+                      "--device", plot_device, "--json", str(youtube_scores)])
         # after every score and before the figures: it only runs when all the
         # numbers were written, since a row with a missing one is worse than no
         # row, and a figure that fails to draw must not cost the run its row.
-        # Never for a dry or --limit run, which are all named _scratch_*
+        # Never for a dry or --limit run, which are all named _scratch_*.
+        # Without dgs_corpus in the list there is no DGS file, and the row's DGS
+        # columns are left blank.
         if not run_dir.name.startswith("_scratch_"):
-            steps.insert(3, [sys.executable, str(here / "add_result_row.py"),
-                             "--run", run_dir.name, "--note", note,
-                             "--youtube", str(youtube_scores),
-                             "--dgs", str(predictions)])
+            steps.append([sys.executable, str(here / "add_result_row.py"),
+                          "--run", run_dir.name, "--note", note,
+                          "--youtube", str(youtube_scores),
+                          "--dgs", str(predictions("dgs_corpus"))])
+    # both views, ten clips each, beside the checkpoint. A table row says a
+    # model over-segments; the figures say where and against what.
+    steps.append([sys.executable, str(here / "plot_segmentation.py"),
+                  "--run", run_dir.name, "--datasets", ",".join(figure_sets(names)),
+                  "--clips", "20",
+                  "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
+                  "--phrase", phrase] + plot_references(here.parent, split))
 
     output = []
     for step in steps:
