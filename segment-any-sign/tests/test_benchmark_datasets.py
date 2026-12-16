@@ -1,4 +1,4 @@
-"""The benchmark datasets of `datasets.BENCHMARK`, as `predict_2026.py` reads them.
+"""The benchmark datasets of `datasets.BENCHMARK`, as the prediction scripts read them.
 
 Run from `segment-any-sign/`:
     pytest tests/test_benchmark_datasets.py
@@ -89,6 +89,15 @@ def test_the_options_of_the_dgs_clips_are_refused_with_another_dataset(option, m
     with pytest.raises(SystemExit):
         predict_signsuisse(monkeypatch, tmp_path, *option)
     assert f"{option[0]}: only for --dataset dgs_corpus, not for signsuisse" in capsys.readouterr().err
+
+
+def test_the_2023_script_refuses_a_clip_with_phrase_spans():
+    # v2023's PoseSegmentsDataset would make one phrase of the clip's signs, not the
+    # annotated phrase; the refusal comes before the vendored code is imported
+    from benchmark.predict_2023 import v2023_datum
+
+    with pytest.raises(ValueError, match="clip 114912 has phrase spans"):
+        v2023_datum({**CLIP, "spans": {**CLIP["spans"], "phrase": CLIP["spans"]["sign"]}})
 
 
 @needs(*UPSTREAM)

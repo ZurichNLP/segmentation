@@ -42,9 +42,9 @@ header. `process_datum` casts the rate to an int, so the clip's exact rate is se
 the pose after it, and the gold in frames (`to_frames`) is at that rate too. v2023's
 `PoseSegmentsDataset` then makes the model input and the labels as for DGS. It
 takes the signs in groups and makes a phrase of each group, from its first sign to
-its last; a clip whose loader gives no phrase spans has its signs as one group, and
-the phrase that group makes is removed: no phrase spans, phrase labels all O. The
-file names the loader's folder under `dataset`, keeps each clip's rate as the
+its last; the signs of a clip are one group, and the phrase that group makes is
+removed: no phrase spans, phrase labels all O. A clip whose loader gives phrase spans
+is refused, since that phrase would not be the annotated one. The file names the loader's folder under `dataset`, keeps each clip's rate as the
 loader gives it (for SignSuisse an int or `"p/q"`), and its `group`.
 
 Output is one JSON per run, holding gold and predicted segments plus frame-level
@@ -133,8 +133,13 @@ def v2023_datum(clip: dict) -> dict:
     The pose goes through the vendored `process_datum` as `get_tfds_dataset` calls it
     on a TFDS record, with the clip's own arrays, rate and header, and then gets the
     clip's exact rate back. The sign spans are one group; a clip without them has
-    none. Call after `dgs_data.vendored()`, which makes the vendored modules importable.
+    none. A clip with phrase spans is refused: `PoseSegmentsDataset` makes the phrase of
+    the group from its first sign to its last, which is not the annotated phrase. Call
+    after `dgs_data.vendored()`, which makes the vendored modules importable.
     """
+    if clip["spans"]["phrase"]:
+        raise ValueError(f"clip {clip['id']} has phrase spans, which the 2023 script does not keep: "
+                         f"v2023's PoseSegmentsDataset makes one phrase of its signs instead")
     import tensorflow as tf
     import tfds_dataset
     from pose_utils import pose_normalization_info
@@ -212,7 +217,7 @@ def main() -> None:
         # a DGS item comes from the TFDS build at FPS; a clip of a loader keeps its rate
         clip = by_id.get(item["id"])
         fps = clip["fps"] if clip else FPS
-        if clip and not clip["spans"]["phrase"]:
+        if clip:
             # the phrase PoseSegmentsDataset made of the group of signs: no phrase gold
             item["segments"]["sentence"] = []
             item["bio"]["sentence"] = torch.zeros_like(item["bio"]["sentence"])
