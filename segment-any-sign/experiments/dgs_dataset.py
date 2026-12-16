@@ -13,7 +13,9 @@ and a benchmark row must not be able to disagree about what the data is.
 Everything downstream — windowing, augmentation, BIO construction, collation — is
 upstream's `load_and_augment`, untouched, except for training windows under
 `--fps-aug on`, `--tempo-stretch on` or frame dropout, which come from our
-`fps_augment.load_item` so that no trick can move a frame against its label.
+`fps_augment.load_item` so that no trick can move a frame against its label
+(`ProjectDataset`, [`dataset_adapter.py`](dataset_adapter.py)). The corpus
+annotates both levels.
 
     from experiments import dgs_dataset  # registers "dgs_corpus"
 """
@@ -27,12 +29,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sign_language_segmentation.datasets.common import (  # noqa: E402
-    BaseSegmentationDataset, Split, register_dataset)
+    Split, register_dataset)
 
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
+from experiments.dataset_adapter import ProjectDataset, to_ms
 
 
-class DGSCorpusDataset(BaseSegmentationDataset):
+class DGSCorpusDataset(ProjectDataset):
     """Public DGS Corpus, read through the benchmark's own loader."""
 
     dataset_name = "dgs_corpus"
@@ -90,8 +93,8 @@ class DGSCorpusDataset(BaseSegmentationDataset):
                 "fps": spec["fps"],
                 "total_frames": spec["total_frames"],
                 # upstream wants milliseconds
-                "glosses": _to_ms(spans["sign"]),
-                "sentences": _to_ms(spans["phrase"]),
+                "glosses": to_ms(spans["sign"]),
+                "sentences": to_ms(spans["phrase"]),
             })
 
         limited = f", limited to {limit}" if limit is not None else ""
@@ -106,12 +109,6 @@ class DGSCorpusDataset(BaseSegmentationDataset):
             "splits": {s.value: sorted(ids) for s, ids in self._all_split_ids.items()},
         }
 
-    def __getitem__(self, idx: int) -> dict:
-        from experiments.fps_augment import load_item, uses_ours
-        if uses_ours(self):
-            return load_item(self, self.items[idx])
-        return super().__getitem__(idx)
-
     @classmethod
     def from_args(cls, split: Split, args: Namespace, **augment_kwargs) -> DGSCorpusDataset:
         return cls(split=split, phrase=getattr(args, "phrase", "glosses"),
@@ -121,10 +118,6 @@ class DGSCorpusDataset(BaseSegmentationDataset):
                    fps_resample=getattr(args, "fps_resample", False),
                    tempo_stretch=getattr(args, "tempo_stretch", False),
                    **augment_kwargs)
-
-
-def _to_ms(spans) -> list[dict[str, float]]:
-    return [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000} for s in spans]
 
 
 register_dataset(DGSCorpusDataset.dataset_name, DGSCorpusDataset)
