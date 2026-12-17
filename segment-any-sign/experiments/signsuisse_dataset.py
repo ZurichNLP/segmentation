@@ -1,4 +1,4 @@
-"""Register SignSuisse (DSGS) as a validation set of a training run, sign level only.
+"""Register SignSuisse (DSGS) as a validation set of a training run, scored at the sign level.
 
 `--val-datasets dgs_corpus,signsuisse` validates a run on the 100 SignSuisse
 validation clips beside the DGS ones, and logs their metrics under
@@ -11,7 +11,9 @@ not through this adapter.
 The clips, their gold and their exact frame rate are those of
 [`../datasets/signsuisse/load.py`](../datasets/signsuisse/load.py), the loader the
 prediction scripts read. The corpus annotates the sign level only (`levels`), so
-the phrase labels are `UNK` ([`dataset_adapter.py`](dataset_adapter.py)).
+the phrase labels are `UNK` ([`dataset_adapter.py`](dataset_adapter.py)): the metrics
+of the set are those of the sign level, and the phrase loss it logs,
+`validation_signsuisse_sentence_loss`, is always 0.
 
     from experiments import signsuisse_dataset   # registers "signsuisse"
 """
