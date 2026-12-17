@@ -247,6 +247,9 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
             phrase: str = "sentence", quiet: bool = False, decode: str | None = None):
     """Run the model over `clips` validation videos and return plot records.
 
+    `dataset` is `youtube_25` or `dgs_corpus`, the corpora whose clips this script
+    reads; any other name is refused, rather than drawn with another corpus's clips.
+
     `model` is either a checkpoint path, which is loaded, or a live module, which
     is used as it stands — the callback passes the model mid-training so a panel
     costs one forward per clip rather than a checkpoint reload.
@@ -284,9 +287,12 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     if dataset == "youtube_25":
         from datasets.youtube_sl25 import load as source
         specs = list(source.clip_specs("dev"))[:clips]
-    else:
+    elif dataset == "dgs_corpus":
         from datasets.public_dgs_corpus import load as source
         specs = list(source.clip_specs_native("dev"))[:clips]
+    else:
+        raise ValueError(f"plot_segmentation.py draws the clips of youtube_25 and dgs_corpus, "
+                         f"not of {dataset!r}")
 
     records = []
     for spec in specs:
@@ -359,7 +365,8 @@ def main() -> None:
                              "b-ignoring. With --reuse the cached segments are "
                              "drawn as they were decoded")
     parser.add_argument("--datasets", default="youtube_25,dgs_corpus",
-                        help="comma-separated validation datasets, one plot each")
+                        help="comma-separated validation datasets, one plot each: "
+                             "youtube_25, dgs_corpus")
     parser.add_argument("--clips", type=int, default=20,
                         help="clips per dataset")
     parser.add_argument("--which", default="best", choices=["best", "last"])

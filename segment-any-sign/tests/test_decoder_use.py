@@ -1147,6 +1147,15 @@ def test_plot_during_training_takes_the_decoder_of_the_model(youtube_clip):
         in_seconds(PREDICTED_SEGMENTS["i-runs-kept"]))
 
 
+@needs(*UPSTREAM)
+def test_plot_refuses_a_corpus_whose_clips_it_does_not_read():
+    """A name other than youtube_25 and dgs_corpus is refused, not drawn with DGS clips."""
+    from experiments import plot_segmentation
+
+    with pytest.raises(ValueError, match="not of 'signsuisse'"):
+        plot_segmentation.collect(PredictsByHand(), "signsuisse", clips=1, device="cpu", quiet=True)
+
+
 def test_caption_of_the_row_ours_names_its_decoder():
     from experiments.plot_segmentation import caption_of
 
