@@ -82,7 +82,7 @@ def decoder_note(youtube: dict, dgs_decode: str | None) -> str:
     return "decoder " + ", ".join(f"{found} on {where}" for found, where in parts)
 
 
-#: the metric every row of the table so far was selected on: a row selected on it says nothing
+#: the metric a row was selected on when its `change` cell names none
 USUAL_SELECTION = "validation_mean_mf1s"
 
 
