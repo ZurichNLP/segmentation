@@ -841,6 +841,9 @@ def test_the_end_of_training_predicts_with_best(run_folder, monkeypatch):
      ["predict_2026", "score", "predict_2026", "score", "plot_segmentation"]),
     # no dgs_corpus in the list: no DGS file, and the row's DGS columns are blank
     ("youtube_25", "validation", ["eval_youtube", "add_result_row", "plot_segmentation"]),
+    # the pretraining runs: every score, then the row, which reads the DGS file, then figures
+    ("youtube_25,dgs_corpus", "validation",
+     ["predict_2026", "score", "eval_youtube", "add_result_row", "plot_segmentation"]),
 ])
 def test_the_end_of_a_run_predicts_and_scores_each_benchmark_set_of_its_list(
         val_datasets, split, scripts, run_folder, monkeypatch):
@@ -880,6 +883,9 @@ def test_the_end_of_a_run_predicts_and_scores_each_benchmark_set_of_its_list(
     if "youtube_25" in val_datasets:
         [row] = [step for step in steps if step[1].endswith("add_result_row.py")]
         assert row[row.index("--dgs") + 1] == str(predictions / f"{run}.json")
+        if "dgs_corpus" in predicted:
+            # the DGS file the row reads is written before the row
+            assert steps.index(predicted["dgs_corpus"]) < steps.index(row)
 
 
 @needs(*UPSTREAM)
