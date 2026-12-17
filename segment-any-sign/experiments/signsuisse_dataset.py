@@ -53,16 +53,14 @@ class SignSuisseDataset(ProjectDataset):
         self.frame_dropout = frame_dropout
         self.body_part_dropout = body_part_dropout
 
-        self._init_split_tracking()
         self.items = []
-        headers = {}
         for spec in load.clip_specs("validation"):
             if limit is not None and len(self.items) >= limit:
                 break
             # the frame count from the header; the rate is the video's, exact
             self.items.append({"id": spec["id"], "pose_path": spec["pose_path"],
                                "fps": float(Fraction(spec["fps"])),
-                               "total_frames": pose_meta(spec["pose_path"], headers)[1],
+                               "total_frames": pose_meta(spec["pose_path"], {})[1],
                                "glosses": to_ms(spec["spans"]["sign"]),
                                "sentences": to_ms(spec["spans"]["phrase"])})
         limited = f", limited to {limit}" if limit is not None else ""
