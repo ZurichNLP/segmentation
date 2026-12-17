@@ -30,7 +30,7 @@ Each run reports **dev** numbers here — test is for the final benchmark table 
 
 ## Where a run writes
 
-A run writes nothing into the repository but its prediction files, `<run>.json` and `<set>_<run>.json`: into `experiments/predictions/` on validation, and into `benchmark/predictions/`, which git ignores, under `--eval-split test`. Everything else goes to the folders below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
+A run writes nothing into the repository but its prediction files, `<run>.json` and `<set>_<run>.json`: into `experiments/predictions/` on validation, and into `benchmark/predictions/`, which git ignores, under `--eval-split test`. A run validated on YouTube also adds its row to this README, in [Runs](#runs) ([`add_result_row.py`](add_result_row.py)), under `--eval-split validation` and unless it is a `_scratch_` run. Everything else goes to the folders below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
 
 | What | Key | Notes |
 |---|---|---|
