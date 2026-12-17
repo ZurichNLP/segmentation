@@ -61,7 +61,7 @@ def test_an_evaluation_only_set_cannot_be_the_first_validation_set(monkeypatch):
 
 
 @needs(*UPSTREAM)
-def test_figures_are_drawn_for_the_sets_that_annotate_the_phrase_level():
+def test_figures_are_drawn_for_the_sets_whose_clips_plot_segmentation_reads():
     from experiments.train import figure_sets
 
     assert figure_sets(["dgs_corpus", "signsuisse", "youtube_25"]) == ["dgs_corpus", "youtube_25"]
