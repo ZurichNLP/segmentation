@@ -30,7 +30,12 @@ Each run reports **dev** numbers here — test is for the final benchmark table 
 
 ## Where a run writes
 
-A run writes nothing into the repository but its prediction files, `<run>.json` and `<set>_<run>.json`: into `experiments/predictions/` on validation, and into `benchmark/predictions/`, which git ignores, under `--eval-split test`. A run validated on YouTube also adds its row to this README, in [Runs](#runs) ([`add_result_row.py`](add_result_row.py)), under `--eval-split validation` and unless it is a `_scratch_` run. Everything else goes to the folders below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
+What a run writes goes to four places:
+
+- its run folder, its W&B files, its SLURM log, and the caches of the YouTube loader and of the class weights: the folders of the paths file, in the table below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them;
+- its prediction files: `experiments/predictions/`, or, under `--eval-split test`, `benchmark/predictions/`, which git ignores. `--val-datasets` decides which files a run writes: `<run>.json` when it names `dgs_corpus`, and `<set>_<run>.json` for each other benchmark set it names;
+- the row of a run validated on YouTube: the [Runs](#runs) table of this README ([`add_result_row.py`](add_result_row.py)), under `--eval-split validation` and unless it is a `_scratch_` run;
+- the pose headers the DGS loader reads: `.cache/dgs_pose_meta.json` at the root of the repository, which git ignores.
 
 | What | Key | Notes |
 |---|---|---|
