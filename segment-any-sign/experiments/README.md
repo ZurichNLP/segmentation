@@ -30,7 +30,12 @@ Each run reports **dev** numbers here — test is for the final benchmark table 
 
 ## Where a run writes
 
-Nothing a run writes is in the repository. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
+What a run writes goes to four places:
+
+- its run folder, its W&B files, its SLURM log, and the caches of the YouTube loader and of the class weights: the folders of the paths file, in the table below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them;
+- its prediction files: `experiments/predictions/`, or, under `--eval-split test`, `benchmark/predictions/`, which git ignores. `--val-datasets` decides which files a run writes: `<run>.json` when it names `dgs_corpus`, and `<set>_<run>.json` for each other benchmark set it names;
+- the row of a run validated on YouTube: the [Runs](#runs) table of this README ([`add_result_row.py`](add_result_row.py)), under `--eval-split validation` and unless it is a `_scratch_` run;
+- the pose headers the DGS loader reads: `.cache/dgs_pose_meta.json` at the root of the repository, which git ignores.
 
 | What | Key | Notes |
 |---|---|---|
@@ -262,7 +267,7 @@ All phrase level, all dev. **In domain** is the YouTube-SL-25 dev set, given twi
 | 10 | `02_pretrain_youtube_padding_refactor-2026.09.15` | as 9, plus padding masked end to end ([`masked_model.py`](masked_model.py)), 40k steps | 14,824 | 0.533 | 0.843 | 1.141 | 0.373 | 0.516 | 0.829 | 1.090 | 0.338 | 0.298 | 0.584 | 0.942 | **0.245** |
 | 11 | `02_pretrain_youtube_repro-2026.11.23` | as 10, run again by gsantm on commit 11a152a | 20,433 | 0.538 | 0.864 | 1.213 | 0.374 | 0.519 | 0.856 | 1.170 | 0.336 | 0.311 | 0.569 | 0.969 | 0.236 |
 
-`step` is the optimiser step of the selected checkpoint, chosen on `validation_mean_mf1s`, not the step the run stopped at — every run so far selected between 8k and 23k, so the back half of each bought nothing. `%` is best nearest **1**.
+`step` is the optimiser step of the selected checkpoint, chosen on `validation_mean_mf1s` unless the `change` cell names another metric (`--select-on`), not the step the run stopped at — every run so far selected between 8k and 23k, so the back half of each bought nothing. `%` is best nearest **1**.
 
 Row 11 repeats row 10, most likely with the same seed (`--seed` defaults to 42), so the gap between them is run-to-run spread. Bold marks cover rows 1–10.
 
@@ -280,7 +285,7 @@ Both YouTube columns come from [`eval_youtube.py`](eval_youtube.py) on the writt
 
 **The sampling schedule (4 vs 3) is a wash in domain**: mF1S +0.005 filtered and −0.008 raw, frame F1 −0.003, `%` nearer 1 (1.23 against 1.30). Out of domain it gains frame F1 but drops DGS mF1S from 0.205 to 0.130, with `%` falling to 0.54 — it under-segments DGS. The 40k against 50k OneCycle length is a second difference between the two runs.
 
-Each run writes two figures per validation set beside its checkpoints, and logs them to W&B: `segments_<set>_phrase_120s.png` is two minutes of ribbons, `segments_<set>_phrase_1024f.png` one 1024-frame window with a keyframe strip and the subtitle text. See [`plot_segmentation.py`](plot_segmentation.py).
+Each run writes two figures per validation set whose clips `plot_segmentation.py` reads (`youtube_25`, `dgs_corpus`) beside its checkpoints, and logs them to W&B: `segments_<set>_phrase_120s.png` is two minutes of ribbons, `segments_<set>_phrase_1024f.png` one 1024-frame window with a keyframe strip and the subtitle text. See [`plot_segmentation.py`](plot_segmentation.py).
 
 \* Their best YouTube-ASL row, Table 3 ([notes](../literature/2025-temporal-boundary-identification/)), scored on **their** YouTube-ASL split, not ours: ASL alone against our 56 languages, ResNet-101 over RGB and optical flow against MediaPipe pose, and their own decoding. Not a like-for-like score, but the only published point on subtitle-supervised YouTube segmentation.
 

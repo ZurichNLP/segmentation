@@ -771,8 +771,8 @@ def start_main(monkeypatch, *arguments) -> None:
     monkeypatch.setattr(upstream_bin, "PoseTaggingModel", upstream_bin.PoseTaggingModel)
     monkeypatch.setattr(common, "create_bio", common.create_bio)
     monkeypatch.setattr(common, "open", open, raising=False)
-    for name in ("val_dataset_names", "levels", "accumulate", "grad_log_every",
-                 "metrics_every_n_steps", "class_weights", "decoder"):
+    for name in ("val_dataset_names", "val_dataset_levels", "levels", "accumulate",
+                 "grad_log_every", "metrics_every_n_steps", "class_weights", "decoder"):
         monkeypatch.setattr(ValidationMetricsModel, name, getattr(ValidationMetricsModel, name))
 
     # the run folder is not what these tests are about: no link `dist` is made
@@ -1147,6 +1147,15 @@ def test_plot_during_training_takes_the_decoder_of_the_model(youtube_clip):
         in_seconds(PREDICTED_SEGMENTS["i-runs-kept"]))
 
 
+@needs(*UPSTREAM)
+def test_plot_refuses_a_corpus_whose_clips_it_does_not_read():
+    """A name other than youtube_25 and dgs_corpus is refused, not drawn with DGS clips."""
+    from experiments import plot_segmentation
+
+    with pytest.raises(ValueError, match="not of 'signsuisse'"):
+        plot_segmentation.collect(PredictsByHand(), "signsuisse", clips=1, device="cpu", quiet=True)
+
+
 def test_caption_of_the_row_ours_names_its_decoder():
     from experiments.plot_segmentation import caption_of
 
@@ -1457,7 +1466,8 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     youtube.write_text(json.dumps({"raw": {**SCORES, "decode": name},
                                    "filtered": {**SCORES, "decode": name}}))
     dgs = tmp_path / "by_hand.json"
-    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": name,
+    # this run's own file: add_result_row.py reads only a file whose checkpoint is in the run's folder
+    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": name, "checkpoint": f"dist/{run}/best.ckpt",
                                "clips": [{**CLIP, "pred": CLIP_SEGMENTS[name]}]}, indent=2))
     readme = tmp_path / "README.md"
     readme.write_text(README_BY_HAND)
@@ -1471,3 +1481,41 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     cells = [cell.strip() for cell in row.strip("|").split("|")]
     assert cells[:4] == ["2", "`by_hand-2026.11.25`", change, "1,234"]
     assert len(cells) == 16
+
+
+@needs("torch")
+@pytest.mark.parametrize("checkpoint, used", [
+    ("dist/by_hand-2026.11.25/best.ckpt", True),     # this run's own file
+    ("dist/by_hand-2026.09.01/best.ckpt", False),    # an earlier run of the same id
+    (None, False),                                   # a file that names no checkpoint
+])
+def test_added_row_takes_only_the_dgs_file_of_its_own_run(checkpoint, used, tmp_path, monkeypatch):
+    """The DGS file is named by the run id, which has no date: only the run's own file is read."""
+    import paths
+    import torch
+    from benchmark.score import score_file
+    from experiments import add_result_row
+
+    run = "by_hand-2026.11.25"
+    run_dir = paths.output("dist") / run
+    run_dir.mkdir(parents=True)
+    torch.save({"global_step": 1234}, run_dir / "best.ckpt")
+    youtube = tmp_path / "youtube_dev.json"
+    youtube.write_text(json.dumps({"raw": SCORES, "filtered": SCORES}))
+    dgs = tmp_path / "by_hand.json"
+    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": "b-honouring",
+                               **({"checkpoint": checkpoint} if checkpoint else {}),
+                               "clips": [{**CLIP, "pred": CLIP_SEGMENTS["b-honouring"]}]}))
+    readme = tmp_path / "README.md"
+    readme.write_text(README_BY_HAND)
+
+    monkeypatch.setattr(sys, "argv", ["add_result_row.py", "--run", run, "--note", "x",
+                                      "--youtube", str(youtube), "--dgs", str(dgs),
+                                      "--readme", str(readme)])
+    add_result_row.main()
+
+    row = next(line for line in readme.read_text().splitlines() if f"`{run}`" in line)
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+    phrase = score_file(dgs)["levels"]["phrase"]
+    assert cells[12:] == ([f"{phrase[key]:.3f}" for key in add_result_row.METRICS] if used
+                          else ["—"] * 4)

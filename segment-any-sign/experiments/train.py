@@ -40,10 +40,14 @@ These flags are ours and are stripped before upstream parses:
 
 A dry run or any `--limit` run is named `_scratch_*`, so its artefacts are
 self-evidently throwaway; a dry run also deletes its own run directory.
-    --select-on {mean_mf1s,hm_iou}
+    --select-on {mean_mf1s,hm_iou,sign_mf1s,phrase_mf1s}
                                   what the best checkpoint maximises. Default is
-                                  the mean of sign and phrase mF1S; upstream used
-                                  hm_iou.
+                                  the mean of sign and phrase mF1S, over the
+                                  levels the run trains and the first validation
+                                  set annotates; upstream used hm_iou;
+                                  sign_mf1s and phrase_mf1s select on one level
+                                  while both are trained. A value whose level is
+                                  not among those of that mean is refused.
     --decode {b-honouring,b-ignoring,i-runs-kept}
                                   the decoder of the run (../metrics/decoders.py):
                                   how predicted labels become segments at
@@ -90,8 +94,12 @@ checkpoints: `best.ckpt`, written when that metric improves, and `last.ckpt`,
 the last validation, written again at every validation (`checkpoints.py`).
 
 When training ends the best checkpoint is scored **on validation**, into
-`experiments/predictions/`. Test is reserved for the one model finally reported:
-`--eval-split test` writes to `benchmark/predictions/` instead. **Test runs once**, after training, on
+`experiments/predictions/`: one file for each validation set that is a benchmark
+dataset (`datasets.BENCHMARK`), `<run>.json` for the Public DGS Corpus and
+`<set>_<run>.json` for another, as `signsuisse_<run>.json`. A run that does not
+validate on `dgs_corpus` writes no DGS file. Test is reserved for the one model finally reported:
+`--eval-split test` writes to `benchmark/predictions/` instead, for every benchmark
+set of the list. **Test runs once**, after training, on
 that checkpoint — through `benchmark/`, so the number lands on the same protocol
 as every row of the benchmark table. Results go to `dist/<run>/test_results.log`.
 
@@ -119,6 +127,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
+
+#: Each value of `--select-on`: the metric the best checkpoint maximises, and the
+#: levels it needs, which must be among those the mean mF1S of the first
+#: validation set runs over (trained by the run, annotated by the set).
+#: `validation_hm_iou` is logged inside upstream's `validation_step`, which
+#: ValidationMetricsModel overrides and never calls, so ours is monitored instead.
+SELECTION = {"mean_mf1s": ("validation_mean_mf1s", ()),
+             "hm_iou": ("validation_hm_iou_ours", ("sign", "sentence")),
+             "sign_mf1s": ("validation_sign_mf1s", ("sign",)),
+             "phrase_mf1s": ("validation_phrase_mf1s", ("sentence",))}
 
 
 def project_parser() -> argparse.ArgumentParser:
@@ -161,7 +179,8 @@ def project_parser() -> argparse.ArgumentParser:
     ours.add_argument("--val-datasets", default=None,
                       help="comma-separated datasets to validate on. The FIRST is "
                            "in-domain and supplies the selection metric; the rest "
-                           "are logged for information. Defaults to --datasets")
+                           "are logged for information. Each must annotate a level "
+                           "the run trains. Defaults to --datasets")
     ours.add_argument("--max-steps", type=int, default=None,
                       help="total optimiser steps, the unit that compares across "
                            "datasets — DGS gives 10 steps/epoch, YouTube ~600, so "
@@ -197,11 +216,12 @@ def project_parser() -> argparse.ArgumentParser:
                            "for inverse weighting to be safe on those two. An "
                            "explicit 'O,B,I' triple sets the weights by hand, "
                            "e.g. '2,20,1'")
-    ours.add_argument("--select-on", default="mean_mf1s",
-                      choices=["mean_mf1s", "hm_iou"],
+    ours.add_argument("--select-on", default="mean_mf1s", choices=list(SELECTION),
                       help="checkpoint selection metric (default mean_mf1s: the "
-                           "mean of mF1S over the supervised levels; hm_iou is "
-                           "upstream's, and needs both heads)")
+                           "mean of mF1S over the levels the run trains and the "
+                           "first validation set annotates; hm_iou is upstream's, "
+                           "and needs both heads; sign_mf1s and phrase_mf1s "
+                           "select on one level while both are trained)")
     ours.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
                       help="the decoder of the run: how predicted labels become "
                            "segments at validation, and so what the selection "
@@ -272,8 +292,8 @@ def main() -> None:
     sys.argv = [sys.argv[0]] + rest
 
     # register every dataset before anything asks the registry for one
-    from experiments import dgs_dataset  # noqa: F401
-    from experiments import youtube_dataset  # noqa: F401
+    registered = registry()
+    from experiments import dgs_dataset
 
     from sign_language_segmentation.args import args
 
@@ -435,12 +455,34 @@ def main() -> None:
                                      "sign": ("sign",),
                                      "phrase": ("sentence",)}[levels]
     args.levels = levels
+    # The mean mF1S of a validation set runs over the levels the run trains and
+    # the set annotates, the `levels` of its adapter (dataset_adapter.py). A set
+    # that annotates none of them would be scored on nothing.
+    if unknown := [name for name in val_names if name not in registered]:
+        raise SystemExit(f"--val-datasets: no dataset {', '.join(unknown)}; the "
+                         f"datasets are {', '.join(sorted(registered))}")
+    if registered[val_names[0]].evaluation_only:
+        raise SystemExit(f"--val-datasets: {val_names[0]} is for evaluation only and cannot "
+                         f"select the checkpoint: name it after the dataset the run trains on")
+    ValidationMetricsModel.val_dataset_levels = tuple(
+        registered[name].levels for name in val_names)
+    from experiments.validation_metrics import LEVELS as OUR_NAME
+    for name, annotated in zip(val_names, ValidationMetricsModel.val_dataset_levels):
+        if not set(annotated) & set(ValidationMetricsModel.levels):
+            raise SystemExit(
+                f"--val-datasets: {name} annotates the "
+                f"{' and '.join(OUR_NAME[level] for level in annotated)} level, which "
+                f"this run does not train (--levels {levels}), so it would be scored "
+                f"on nothing. Leave it out of --val-datasets.")
     args.dev_filter = mine.dev_filter
     args.sample_schedule = mine.sample_schedule
-    if levels != "both" and mine.select_on == "hm_iou":
-        raise SystemExit("--select-on hm_iou needs both heads; it is the "
-                         "harmonic mean of sign and phrase IoU. Use "
-                         "--select-on mean_mf1s with --levels " + levels)
+    monitor, needs = SELECTION[mine.select_on]
+    averaged = set(ValidationMetricsModel.levels) & set(ValidationMetricsModel.val_dataset_levels[0])
+    if missing := [OUR_NAME[level] for level in needs if level not in averaged]:
+        raise SystemExit(
+            f"--select-on {mine.select_on} needs the {' and '.join(missing)} level, which is "
+            f"not among those the run trains (--levels {levels}) and {val_names[0]}, the "
+            f"first validation set, annotates. Choose another --select-on.")
     if mine.max_steps is None:
         # YouTube is ~40x the data, so it gets a longer budget by default.
         # 40k rather than more: across three pretraining runs the selected
@@ -613,11 +655,6 @@ def main() -> None:
                 print(f"cleaned up {run_dir}")
         return
 
-    # `validation_hm_iou` is logged inside upstream's `validation_step`, which
-    # ValidationMetricsModel overrides and never calls — monitoring that name
-    # would watch a metric nothing produces. Ours is logged in its place.
-    monitor = {"mean_mf1s": "validation_mean_mf1s",
-               "hm_iou": "validation_hm_iou_ours"}[mine.select_on]
     print(f"  selection    {monitor} (max)\n")
 
     link_slurm_log(run_dir)
@@ -637,7 +674,7 @@ def main() -> None:
     callbacks = [last_checkpoint(run_dir)]
     if not args.no_wandb:
         from experiments.plot_callback import SegmentationPlotCallback
-        callbacks.append(SegmentationPlotCallback(run_dir, val_names, monitor,
+        callbacks.append(SegmentationPlotCallback(run_dir, figure_sets(val_names), monitor,
                                                   phrase=mine.phrase))
     if mine.sample_schedule != "off":
         from experiments.sample_schedule import SampleScheduleCallback
@@ -654,7 +691,7 @@ def main() -> None:
     if mine.eval_split != "none":
         evaluate_best_checkpoint(run_dir, phrase=mine.phrase,
                                  split=mine.eval_split,
-                                 plot_datasets=args.val_datasets,
+                                 val_datasets=args.val_datasets,
                                  plot_device="cuda" if str(args.device) in
                                  ("gpu", "cuda") else "cpu",
                                  note=mine.note)
@@ -1264,6 +1301,25 @@ def write_data_report(run_dir: Path, phrase: str) -> dict:
     return report
 
 
+def registry() -> dict:
+    """Upstream's dataset registry, with our adapters in it: importing an adapter registers it."""
+    from experiments import dgs_dataset, signsuisse_dataset, youtube_dataset
+    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
+
+    return DATASET_REGISTRY
+
+
+def figure_sets(names) -> list[str]:
+    """The validation sets among `names` whose figures a run draws.
+
+    Those whose clips `plot_segmentation.py` reads, its `DATASETS`; it refuses any
+    other name.
+    """
+    from experiments.plot_segmentation import DATASETS
+
+    return [name for name in names if name in DATASETS]
+
+
 def plot_references(root: Path, split: str) -> list:
     """`--reference` arguments for whichever benchmark predictions exist.
 
@@ -1281,13 +1337,22 @@ def plot_references(root: Path, split: str) -> list:
 
 
 def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
-                             plot_datasets: str = "dgs_corpus",
+                             val_datasets: str = "dgs_corpus",
                              plot_device: str = "cpu", note: str = "") -> None:
     """Evaluate the best checkpoint, once, through the benchmark's own scripts.
 
     Shells out to `benchmark/predict_2026.py` and `score.py` rather than
     scoring inline, so a run's number and a table's number come from the same
     code and cannot drift.
+
+    The steps follow the validation sets of the run, `val_datasets`, in their
+    order. Each that is a benchmark dataset, a key of `datasets.BENCHMARK`, gets
+    a prediction file of `split` and its score. The DGS file keeps the name of
+    the run, which the tables and `add_result_row.py` read, and only DGS has a
+    choice of phrase (`--phrase`); the file of another set is
+    `<set>_<run>.json`. `youtube_25` is scored by `eval_youtube.py` and its row
+    added, on validation only. The figures are drawn for the sets whose clips
+    `plot_segmentation.py` reads (`figure_sets`).
 
     Validation predictions go to `experiments/predictions/`, test predictions to
     `benchmark/predictions/` — separate directories so that
@@ -1312,42 +1377,55 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         print(f"note: {len(candidates)} checkpoints here, testing the newest "
               f"({checkpoint.name}); others: {[c.name for c in candidates[:-1]]}")
 
+    from datasets import BENCHMARK
+
     here = Path(__file__).resolve().parent
     # the experiment id, without the date upstream appends to the directory:
     # one id names the run, the predictions and both tables
     run_id = run_dir.name.rsplit("-", 1)[0]
-    predictions = (here.parent / "benchmark" / "predictions" / f"{run_id}.json"
-                   if split == "test" else
-                   here / "predictions" / f"{run_id}.json")
-    predictions.parent.mkdir(parents=True, exist_ok=True)
-    steps = [
-        [sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
-         "--split", split, "--model", str(checkpoint), "--phrase", phrase,
-         "--label", run_id, "--out", str(predictions)],
-        [sys.executable, str(here.parent / "benchmark" / "score.py"), str(predictions)],
-        # both views, ten clips each, beside the checkpoint. A table row says a
-        # model over-segments; the figures say where and against what.
-        [sys.executable, str(here / "plot_segmentation.py"),
-         "--run", run_dir.name, "--datasets", plot_datasets, "--clips", "20",
-         "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
-         "--phrase", phrase] + plot_references(here.parent, split),
-    ]
-    if split == "validation" and "youtube_25" in plot_datasets.split(","):
+    # predict_2026.py makes the folder of its --out
+    folder = (here.parent / "benchmark" / "predictions" if split == "test"
+              else here / "predictions")
+    names = val_datasets.split(",")
+
+    def predictions(name: str) -> Path:
+        return folder / (f"{run_id}.json" if name == "dgs_corpus" else f"{name}_{run_id}.json")
+
+    steps = []
+    for name in names:
+        if name in BENCHMARK:
+            steps += [[sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
+                       "--dataset", name, "--split", split, "--model", str(checkpoint),
+                       *(["--phrase", phrase] if name == "dgs_corpus" else []),
+                       "--label", run_id, "--out", str(predictions(name))],
+                      [sys.executable, str(here.parent / "benchmark" / "score.py"),
+                       str(predictions(name))]]
+    if split == "validation" and "youtube_25" in names:
         # YouTube dev on both sets: raw is what selected the checkpoint, filtered
         # is reported beside it for information
         youtube_scores = run_dir / "youtube_dev.json"
-        steps.insert(2, [sys.executable, str(here / "eval_youtube.py"),
-                         "--run", run_dir.name, "--set", "both",
-                         "--device", plot_device, "--json", str(youtube_scores)])
+        steps.append([sys.executable, str(here / "eval_youtube.py"),
+                      "--run", run_dir.name, "--set", "both",
+                      "--device", plot_device, "--json", str(youtube_scores)])
         # after every score and before the figures: it only runs when all the
         # numbers were written, since a row with a missing one is worse than no
         # row, and a figure that fails to draw must not cost the run its row.
-        # Never for a dry or --limit run, which are all named _scratch_*
+        # Never for a dry or --limit run, which are all named _scratch_*.
+        # Without dgs_corpus in the list this run writes no DGS file, and
+        # add_result_row.py takes only a file of this run's checkpoint, so a file
+        # of an earlier run of the same id is not read: the DGS columns are blank.
         if not run_dir.name.startswith("_scratch_"):
-            steps.insert(3, [sys.executable, str(here / "add_result_row.py"),
-                             "--run", run_dir.name, "--note", note,
-                             "--youtube", str(youtube_scores),
-                             "--dgs", str(predictions)])
+            steps.append([sys.executable, str(here / "add_result_row.py"),
+                          "--run", run_dir.name, "--note", note,
+                          "--youtube", str(youtube_scores),
+                          "--dgs", str(predictions("dgs_corpus"))])
+    # both views, ten clips each, beside the checkpoint. A table row says a
+    # model over-segments; the figures say where and against what.
+    steps.append([sys.executable, str(here / "plot_segmentation.py"),
+                  "--run", run_dir.name, "--datasets", ",".join(figure_sets(names)),
+                  "--clips", "20",
+                  "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
+                  "--phrase", phrase] + plot_references(here.parent, split))
 
     output = []
     for step in steps:

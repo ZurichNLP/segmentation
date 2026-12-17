@@ -126,3 +126,17 @@ def test_a_clip_comes_with_its_pose_rate_sign_spans_no_phrase_spans_and_annotato
         "id": "111609", "fps": "289/12",
         "spans": {"sign": [{"start_time": 0.04, "end_time": 0.42}], "phrase": []},
         "group": {"annotator": "ME"}}
+
+
+@needs("pympi")
+def test_a_clip_spec_names_the_pose_file_without_reading_it(tmp_path, set_locations, monkeypatch):
+    from datasets.signsuisse import load
+
+    set_locations({"data.signsuisse.root": tmp_path})
+    write_eaf(tmp_path, "111609", [(40, 420)], "ME")              # and no pose file
+    monkeypatch.setattr(load, "split_ids", lambda split: ["111609"])
+    monkeypatch.setattr(load, "rate", lambda clip_id: "289/12")
+    assert list(load.clip_specs("validation")) == [{
+        "id": "111609", "pose_path": str(tmp_path / "example_mediapipe" / "111609.pose"),
+        "fps": "289/12", "spans": {"sign": [{"start_time": 0.04, "end_time": 0.42}], "phrase": []},
+        "group": {"annotator": "ME"}}]

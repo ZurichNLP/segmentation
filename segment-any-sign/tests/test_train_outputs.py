@@ -825,11 +825,67 @@ def test_the_end_of_training_predicts_with_best(run_folder, monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", ran)
     evaluate_best_checkpoint(folder, phrase="glosses", split="validation",
-                             plot_datasets="dgs_corpus")
+                             val_datasets="dgs_corpus")
     [predict] = [step for step in steps if step[1].endswith("predict_2026.py")]
     assert predict[predict.index("--model") + 1] == str(folder / "best.ckpt")
     [plot] = [step for step in steps if step[1].endswith("plot_segmentation.py")]
     assert "--which" not in plot                       # so its default, best
+
+
+@needs(*UPSTREAM)
+@pytest.mark.parametrize("val_datasets, split, scripts", [
+    ("dgs_corpus,signsuisse", "validation",
+     ["predict_2026", "score", "predict_2026", "score", "plot_segmentation"]),
+    # --eval-split test holds for every benchmark set of the list
+    ("dgs_corpus,signsuisse", "test",
+     ["predict_2026", "score", "predict_2026", "score", "plot_segmentation"]),
+    # no dgs_corpus in the list: no DGS file, and the row's DGS columns are blank
+    ("youtube_25", "validation", ["eval_youtube", "add_result_row", "plot_segmentation"]),
+    # the pretraining runs: every score, then the row, which reads the DGS file, then figures
+    ("youtube_25,dgs_corpus", "validation",
+     ["predict_2026", "score", "eval_youtube", "add_result_row", "plot_segmentation"]),
+])
+def test_the_end_of_a_run_predicts_and_scores_each_benchmark_set_of_its_list(
+        val_datasets, split, scripts, run_folder, monkeypatch):
+    import subprocess
+
+    from experiments import train
+
+    folder, _ = run_folder
+    steps = []
+
+    def ran(step, **options):
+        steps.append(step)
+        return subprocess.CompletedProcess(step, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", ran)
+    train.evaluate_best_checkpoint(folder, phrase="glosses", split=split, val_datasets=val_datasets)
+    assert [Path(step[1]).stem for step in steps] == scripts
+
+    predictions = Path(train.__file__).parents[1] / {"validation": "experiments",
+                                                     "test": "benchmark"}[split] / "predictions"
+    run = RUN.rsplit("-", 1)[0]
+    predicted = {step[step.index("--dataset") + 1]: step for step in steps
+                 if step[1].endswith("predict_2026.py")}
+    for name, file in {"dgs_corpus": f"{run}.json", "signsuisse": f"signsuisse_{run}.json"}.items():
+        if name not in val_datasets.split(","):
+            assert name not in predicted
+            continue
+        step = predicted[name]
+        assert step[step.index("--split") + 1] == split
+        assert step[step.index("--out") + 1] == str(predictions / file)
+        # only DGS has a choice of phrase
+        assert ("--phrase" in step) == (name == "dgs_corpus")
+        assert [str(predictions / file)] in [step[2:] for step in steps
+                                             if step[1].endswith("score.py")]
+    [plot] = [step for step in steps if step[1].endswith("plot_segmentation.py")]
+    assert plot[plot.index("--datasets") + 1] == val_datasets.replace(",signsuisse", "")
+    if "youtube_25" in val_datasets:
+        [row] = [step for step in steps if step[1].endswith("add_result_row.py")]
+        assert row[row.index("--dgs") + 1] == str(predictions / f"{run}.json")
+        if "dgs_corpus" in predicted:
+            # the DGS file the row reads is written before the row
+            assert steps.index(predicted["dgs_corpus"]) < steps.index(row)
 
 
 @needs(*UPSTREAM)

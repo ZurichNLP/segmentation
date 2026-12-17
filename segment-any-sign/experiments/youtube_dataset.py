@@ -3,8 +3,9 @@
 Subtitle cues supervise the phrase head; the sign head has no signal here. That
 distinction has to be made in the *labels*, not just skipped downstream: giving
 the sign head all-`O` would teach it that nothing is ever a sign, which is worse
-than no pretraining at all. Instead every sign frame is `UNK`, which upstream's
-mask removes from the loss entirely.
+than no pretraining at all. Instead the corpus annotates the phrase level only
+(`levels`), so every sign frame is `UNK`, which upstream's mask removes from the
+loss entirely (`ProjectDataset`, [`dataset_adapter.py`](dataset_adapter.py)).
 
     from experiments import youtube_dataset   # registers "youtube_25"
 """
@@ -19,19 +20,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 import paths
-import torch  # noqa: E402
 
 from sign_language_segmentation.datasets.common import (  # noqa: E402
-    BaseSegmentationDataset, Split, load_and_augment, register_dataset)
-from sign_language_segmentation.utils.bio import BIO  # noqa: E402
+    Split, register_dataset)
 
 from datasets.youtube_sl25 import load as yt  # noqa: E402
+from experiments.dataset_adapter import ProjectDataset, to_ms
 
 
-class YouTube25Dataset(BaseSegmentationDataset):
+class YouTube25Dataset(ProjectDataset):
     """~38,850 videos of weak, subtitle-timed phrase boundaries."""
 
     dataset_name = "youtube_25"
+    levels = ("sentence",)
 
     def __init__(
         self,
@@ -72,10 +73,8 @@ class YouTube25Dataset(BaseSegmentationDataset):
                 "pose_path": spec["pose_path"],
                 "fps": spec["fps"],
                 "total_frames": spec["total_frames"],
-                "glosses": [],      # no sign supervision; masked in __getitem__
-                "sentences": [{"start": c["start_time"] * 1000,
-                               "end": c["end_time"] * 1000}
-                              for c in spec["sentences"]],
+                "glosses": [],      # no sign supervision: UNK, see `levels`
+                "sentences": to_ms(spec["sentences"]),
             })
             self._all_split_ids[split].append(spec["id"])
 
@@ -86,28 +85,12 @@ class YouTube25Dataset(BaseSegmentationDataset):
               f"{hours:,.0f} h, {cues:,} cues{limited}")
 
     def __getitem__(self, index: int) -> dict:
-        item = self.items[index]
         try:
-            from experiments.fps_augment import load_item, uses_ours
-            if uses_ours(self):
-                datum = load_item(self, item)
-            else:
-                datum = load_and_augment(
-                    pose_path=item["pose_path"], fps=item["fps"],
-                    total_frames=item["total_frames"], signs=item["glosses"],
-                    sentences=item["sentences"], split=self.split,
-                    num_frames=self.num_frames, velocity=self.velocity,
-                    fps_aug=self.fps_aug, frame_dropout=self.frame_dropout,
-                    body_part_dropout=self.body_part_dropout)
+            return super().__getitem__(index)
         except Exception as error:
             # a truncated pose should cost one sample, not the whole run
-            print(f"skipping {item['id']}: {type(error).__name__}: {error}")
+            print(f"skipping {self.items[index]['id']}: {type(error).__name__}: {error}")
             return self[(index + 1) % len(self)]
-
-        # UNK, not O: upstream masks UNK out of the loss, so the sign head gets
-        # no gradient at all here rather than learning "never a sign"
-        datum["bio"]["sign"] = torch.full_like(datum["bio"]["sign"], BIO["UNK"])
-        return datum
 
     def get_split_manifest(self) -> dict:
         return {"dataset": self.dataset_name,

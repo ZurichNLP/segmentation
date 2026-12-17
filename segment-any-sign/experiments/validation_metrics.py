@@ -14,14 +14,20 @@ It logs them beside upstream's —
 **on train as well as validation**, under matching names (`train_sign_iou` /
 `validation_sign_iou`, and so on) so W&B can overlay the two curves in one panel.
 
-`validation_hm_iou` is still logged unchanged, but **selection is on
-`validation_mean_mf1s`** — the mean of sign and phrase mF1S, over the supervised
-levels only, so a phrase-only run (YouTube) reports phrase mF1S. mF1S counts matched
+Upstream's `validation_hm_iou` is not logged: upstream logs it in its own
+`validation_step`, which this class overrides and never calls, and
+`validation_hm_iou_ours` replaces it. **Selection is on
+`validation_mean_mf1s`** — the mean of sign and phrase mF1S, over the levels the
+run trains and the validation set annotates (the `levels` of its adapter,
+[`dataset_adapter.py`](dataset_adapter.py)), so a phrase-only run (YouTube) reports
+phrase mF1S, and a set without phrase gold reports sign mF1S. mF1S counts matched
 segments, so unlike IoU it penalises the merging the 2026 model shows; selecting
 on it picks checkpoints that segment rather than merely cover. Two consequences
 worth stating: our checkpoints are no longer selected the way the published 2026
 model was, and the mean is dominated by the sign level, since phrase mF1S runs
-far lower. `--select-on hm_iou` restores upstream's choice.
+far lower. `--select-on hm_iou` restores upstream's choice; `--select-on
+sign_mf1s` or `phrase_mf1s` selects on one level's mF1S, which validation logs for
+each level of the mean, 0.0 when no clip was scored at it.
 
 **IoU, `%` and mF1S are computed on the segments of the decoder of the run**
 ([`../metrics/decoders.py`](../metrics/decoders.py)), which `train.py` sets from
@@ -126,6 +132,11 @@ class ValidationMetricsModel(PoseTaggingModel):
     #: `trainer.fit`. The **first is in-domain** and supplies the selection
     #: metric; the rest are logged for information only.
     val_dataset_names = ("dev",)
+
+    #: the levels each validation set annotates, by upstream's names, in the
+    #: order of `val_dataset_names`; `train.py` sets both. The mean mF1S of a set
+    #: runs over the levels the run trains and the set annotates.
+    val_dataset_levels = (("sign", "sentence"),)
 
     #: which heads carry supervision. Subtitle pretraining sets ("sentence",):
     #: masking the sign loss would still compute it, and scoring a head with no
@@ -361,8 +372,12 @@ class ValidationMetricsModel(PoseTaggingModel):
             self.log(f"{name}_dice_loss", dice_loss, batch_size=batch_size)
         return total_loss
 
-    def _log_collected(self, collected: dict, prefix: str) -> None:
-        """Log means, the two IoUs' harmonic mean, and the mF1S selection metric."""
+    def _log_collected(self, collected: dict, prefix: str, annotated=None) -> None:
+        """Log means, the two IoUs' harmonic mean, and the mF1S selection metric.
+
+        `annotated` is the levels the validation set annotates; None for training
+        batches, whose levels are the run's.
+        """
         ious, mf1s = {}, {}
         for our, bucket in collected.items():
             if not bucket["frame_f1"]:
@@ -378,9 +393,10 @@ class ValidationMetricsModel(PoseTaggingModel):
 
         self._log_classes(collected, prefix)
 
-        # mirrors upstream's validation_hm_iou so the two curves can be overlaid.
-        # Upstream logs its own `validation_hm_iou`; ours is named differently to
-        # avoid ever shadowing the metric that selects the checkpoint.
+        # mirrors upstream's validation_hm_iou, which is not logged here: upstream
+        # logs it in its own `validation_step`, which this class never calls. Ours
+        # is named differently to avoid ever shadowing the metric that selects the
+        # checkpoint in upstream's training.
         sign, phrase = ious.get("sign", 0.0), ious.get("phrase", 0.0)
         if sign > 0 and phrase > 0:
             self.log(f"{prefix}_hm_iou_ours", 2 * sign * phrase / (sign + phrase))
@@ -390,12 +406,22 @@ class ValidationMetricsModel(PoseTaggingModel):
         # EarlyStopping raises. At train time it is logged only when a batch was
         # actually sampled: with few steps per epoch, `metrics_every_n_steps` can
         # skip whole epochs, and logging 0.0 for those would draw a sawtooth.
-        # Averaged over the *supervised* levels only. During subtitle pretraining
-        # the sign head is masked, so counting an absent sign mF1S as 0.0 would
-        # halve every logged value — monotonic, so selection still worked, but the
-        # number itself was meaningless.
+        # Averaged over the levels the run trains *and* the set annotates. During
+        # subtitle pretraining the sign head is masked, so counting an absent sign
+        # mF1S as 0.0 would halve every logged value — monotonic, so selection
+        # still worked, but the number itself was meaningless. The same holds for
+        # a validation set without gold at a level the run trains.
+        annotated = self.levels if annotated is None else annotated
         supervised = [our for our, upstream in (("sign", "sign"), ("phrase", "sentence"))
-                      if upstream in self.levels]
+                      if upstream in self.levels and upstream in annotated]
+        # At validation the mF1S of each level of the mean is logged at every
+        # validation, 0.0 when no clip was scored at it, the value the mean
+        # counts: `--select-on sign_mf1s` monitors it, and a monitored metric
+        # must exist from the first validation, or EarlyStopping stops the run.
+        if prefix.startswith("validation"):
+            for our in supervised:
+                if our not in mf1s:
+                    self.log(f"{prefix}_{our}_mf1s", 0.0, prog_bar=False)
         # At train time, log only when a batch was actually scored. Testing the
         # sign bucket specifically would never fire in a phrase-only run, which
         # silently dropped `train_mean_mf1s` from exactly the runs that have one
@@ -542,10 +568,11 @@ class ValidationMetricsModel(PoseTaggingModel):
             self._train_collected = _empty()
 
         for index, name in enumerate(self.val_dataset_names):
-            self._log_collected(self._val_collected[name], f"validation_{name}")
+            annotated = self.val_dataset_levels[index]
+            self._log_collected(self._val_collected[name], f"validation_{name}", annotated)
             # once for each set, under its own name: nothing monitors these
             self._log_other_decoders(self._val_collected[name], f"validation_{name}")
             if index == 0:
                 # the in-domain set also supplies the unqualified names the
                 # trainer monitors for checkpointing and early stopping
-                self._log_collected(self._val_collected[name], "validation")
+                self._log_collected(self._val_collected[name], "validation", annotated)

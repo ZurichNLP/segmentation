@@ -116,3 +116,17 @@ def test_the_2023_script_gives_the_pose_of_a_clip_its_exact_rate(monkeypatch):
     body = types.SimpleNamespace(fps=24, data=np.zeros((9, 1, 75, 3)), confidence=np.ones((9, 1, 75)))
     datum = v2023_datum({**CLIP, "pose": types.SimpleNamespace(header=None, body=body)})
     assert datum["pose"].body.fps == 289 / 12
+
+
+@needs(*UPSTREAM)
+def test_a_dataset_with_an_adapter_is_registered_under_its_benchmark_name():
+    """Every benchmark dataset is registered by train.py under its name in `BENCHMARK`.
+
+    The end of a training run predicts a validation set whose registry name is a key
+    of `BENCHMARK` (`evaluate_best_checkpoint` of `experiments/train.py`), and
+    `registry()` is where train.py registers its adapters.
+    """
+    from datasets import BENCHMARK
+    from experiments.train import registry
+
+    assert set(BENCHMARK) <= set(registry())
