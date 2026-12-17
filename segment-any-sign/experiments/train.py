@@ -1312,10 +1312,12 @@ def registry() -> dict:
 def figure_sets(names) -> list[str]:
     """The validation sets among `names` whose figures a run draws.
 
-    The figures show the phrase level, so a set that does not annotate it has none:
-    `plot_segmentation.py` would draw another corpus's clips under its name.
+    Those whose clips `plot_segmentation.py` reads, its `DATASETS`; it refuses any
+    other name.
     """
-    return [name for name in names if "sentence" in registry()[name].levels]
+    from experiments.plot_segmentation import DATASETS
+
+    return [name for name in names if name in DATASETS]
 
 
 def plot_references(root: Path, split: str) -> list:
@@ -1349,8 +1351,8 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
     the run, which the tables and `add_result_row.py` read, and only DGS has a
     choice of phrase (`--phrase`); the file of another set is
     `<set>_<run>.json`. `youtube_25` is scored by `eval_youtube.py` and its row
-    added, on validation only. The figures are drawn for the sets that annotate
-    the phrase level (`figure_sets`).
+    added, on validation only. The figures are drawn for the sets whose clips
+    `plot_segmentation.py` reads (`figure_sets`).
 
     Validation predictions go to `experiments/predictions/`, test predictions to
     `benchmark/predictions/` — separate directories so that

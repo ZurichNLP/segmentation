@@ -27,6 +27,10 @@ import paths
 
 LEVELS = {"sign": "sign", "sentence": "phrase"}
 
+#: the validation sets whose clips this script reads, and so the only ones it draws;
+#: train.py draws the figures of a run for these (`figure_sets`)
+DATASETS = ("youtube_25", "dgs_corpus")
+
 #: (record key, row label, colour). A row is drawn only if some record has it,
 #: so the same function serves a plain gold-vs-ours panel and a comparison.
 ROWS = (
@@ -247,8 +251,8 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
             phrase: str = "sentence", quiet: bool = False, decode: str | None = None):
     """Run the model over `clips` validation videos and return plot records.
 
-    `dataset` is `youtube_25` or `dgs_corpus`, the corpora whose clips this script
-    reads; any other name is refused, rather than drawn with another corpus's clips.
+    `dataset` is one of `DATASETS`, the corpora whose clips this script reads; any
+    other name is refused, rather than drawn with another corpus's clips.
 
     `model` is either a checkpoint path, which is loaded, or a live module, which
     is used as it stands — the callback passes the model mid-training so a panel
@@ -260,6 +264,10 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     reads it), and a model that is training carries it as `decoder`. Each record
     names the decoder under `decode`.
     """
+    if dataset not in DATASETS:
+        raise ValueError(f"plot_segmentation.py draws the clips of {', '.join(DATASETS)}, "
+                         f"not of {dataset!r}")
+
     import torch
     from pose_format import Pose
 
@@ -287,12 +295,9 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     if dataset == "youtube_25":
         from datasets.youtube_sl25 import load as source
         specs = list(source.clip_specs("dev"))[:clips]
-    elif dataset == "dgs_corpus":
+    else:
         from datasets.public_dgs_corpus import load as source
         specs = list(source.clip_specs_native("dev"))[:clips]
-    else:
-        raise ValueError(f"plot_segmentation.py draws the clips of youtube_25 and dgs_corpus, "
-                         f"not of {dataset!r}")
 
     records = []
     for spec in specs:
@@ -365,8 +370,8 @@ def main() -> None:
                              "b-ignoring. With --reuse the cached segments are "
                              "drawn as they were decoded")
     parser.add_argument("--datasets", default="youtube_25,dgs_corpus",
-                        help="comma-separated validation datasets, one plot each: "
-                             "youtube_25, dgs_corpus")
+                        help="comma-separated validation datasets, one plot each, "
+                             f"among {', '.join(DATASETS)}")
     parser.add_argument("--clips", type=int, default=20,
                         help="clips per dataset")
     parser.add_argument("--which", default="best", choices=["best", "last"])
