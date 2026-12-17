@@ -1409,8 +1409,9 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         # numbers were written, since a row with a missing one is worse than no
         # row, and a figure that fails to draw must not cost the run its row.
         # Never for a dry or --limit run, which are all named _scratch_*.
-        # Without dgs_corpus in the list there is no DGS file, and the row's DGS
-        # columns are left blank.
+        # Without dgs_corpus in the list this run writes no DGS file, and
+        # add_result_row.py takes only a file of this run's checkpoint, so a file
+        # of an earlier run of the same id is not read: the DGS columns are blank.
         if not run_dir.name.startswith("_scratch_"):
             steps.append([sys.executable, str(here / "add_result_row.py"),
                           "--run", run_dir.name, "--note", note,

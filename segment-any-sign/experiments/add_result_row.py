@@ -6,7 +6,11 @@ number comes from a file the evaluation just wrote — nothing is re-scored here
 
   * step         `global_step` stored in the selected checkpoint
   * YouTube dev  the JSON `eval_youtube.py --json` writes, raw and filtered
-  * DGS          the prediction file, through `benchmark/score.py`
+  * DGS          the prediction file, through `benchmark/score.py`, only if it is
+                 this run's: its `checkpoint` lies in the run's folder. The file
+                 is named by the run id, which has no date, so a file left by an
+                 earlier run of the same id would fill the columns otherwise; such
+                 a file, or none, leaves them blank
 
     python experiments/add_result_row.py --run 02_pretrain_youtube-2026.09.14 \\
         --note "weights 2,80,1, 40k steps"
@@ -134,7 +138,8 @@ def main() -> None:
                         help="eval_youtube.py JSON (default: <run>/youtube_dev.json)")
     parser.add_argument("--dgs", type=Path, default=None,
                         help="DGS validation predictions (default: "
-                             "experiments/predictions/<run id>.json)")
+                             "experiments/predictions/<run id>.json), used only "
+                             "if its checkpoint lies in the folder of --run")
     parser.add_argument("--readme", type=Path, default=README)
     args = parser.parse_args()
 
@@ -153,10 +158,14 @@ def main() -> None:
     youtube = json.loads(youtube_path.read_text())
     dgs_path = args.dgs or HERE / "predictions" / f"{run_id}.json"
     dgs = dgs_decode = None
-    if dgs_path.exists():
+    payload = json.loads(dgs_path.read_text()) if dgs_path.exists() else {}
+    if args.run in Path(payload.get("checkpoint", "")).parts:
         dgs = score_file(dgs_path)["levels"].get("phrase")
         # a file without the field was written before 2026-09-09, by upstream's function
-        dgs_decode = json.loads(dgs_path.read_text()).get("decode", "upstream")
+        dgs_decode = payload.get("decode", "upstream")
+    elif payload:
+        print(f"{dgs_path} is not of this run (checkpoint {payload.get('checkpoint')}): "
+              f"the DGS columns are left blank")
 
     note = args.note.strip() or "*(describe the change)*"
     if decoder := decoder_note(youtube, dgs_decode):

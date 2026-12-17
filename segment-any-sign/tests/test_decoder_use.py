@@ -1471,3 +1471,41 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     cells = [cell.strip() for cell in row.strip("|").split("|")]
     assert cells[:4] == ["2", "`by_hand-2026.11.25`", change, "1,234"]
     assert len(cells) == 16
+
+
+@needs("torch")
+@pytest.mark.parametrize("checkpoint, used", [
+    ("dist/by_hand-2026.11.25/best.ckpt", True),     # this run's own file
+    ("dist/by_hand-2026.09.01/best.ckpt", False),    # an earlier run of the same id
+    (None, False),                                   # a file that names no checkpoint
+])
+def test_added_row_takes_only_the_dgs_file_of_its_own_run(checkpoint, used, tmp_path, monkeypatch):
+    """The DGS file is named by the run id, which has no date: only the run's own file is read."""
+    import paths
+    import torch
+    from benchmark.score import score_file
+    from experiments import add_result_row
+
+    run = "by_hand-2026.11.25"
+    run_dir = paths.output("dist") / run
+    run_dir.mkdir(parents=True)
+    torch.save({"global_step": 1234}, run_dir / "best.ckpt")
+    youtube = tmp_path / "youtube_dev.json"
+    youtube.write_text(json.dumps({"raw": SCORES, "filtered": SCORES}))
+    dgs = tmp_path / "by_hand.json"
+    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": "b-honouring",
+                               **({"checkpoint": checkpoint} if checkpoint else {}),
+                               "clips": [{**CLIP, "pred": CLIP_SEGMENTS["b-honouring"]}]}))
+    readme = tmp_path / "README.md"
+    readme.write_text(README_BY_HAND)
+
+    monkeypatch.setattr(sys, "argv", ["add_result_row.py", "--run", run, "--note", "x",
+                                      "--youtube", str(youtube), "--dgs", str(dgs),
+                                      "--readme", str(readme)])
+    add_result_row.main()
+
+    row = next(line for line in readme.read_text().splitlines() if f"`{run}`" in line)
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+    phrase = score_file(dgs)["levels"]["phrase"]
+    assert cells[12:] == ([f"{phrase[key]:.3f}" for key in add_result_row.METRICS] if used
+                          else ["—"] * 4)
