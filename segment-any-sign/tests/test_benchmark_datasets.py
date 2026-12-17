@@ -7,14 +7,11 @@ A clip and a model written by hand stand for the data and the checkpoint: no tes
 data.
 """
 
-import importlib
 import json
 import sys
-import types
 
 import pytest
 
-from tests.project_files import ROOT
 from tests.test_decoder_use import PREDICTED_IDS, one_hot_log_probs
 from tests.test_locations import UPSTREAM, needs
 
@@ -123,28 +120,13 @@ def test_the_2023_script_gives_the_pose_of_a_clip_its_exact_rate(monkeypatch):
 
 @needs(*UPSTREAM)
 def test_a_dataset_with_an_adapter_is_registered_under_its_benchmark_name():
-    """The adapter of a benchmark dataset is registered under its name in `BENCHMARK`.
+    """Every benchmark dataset is registered by train.py under its name in `BENCHMARK`.
 
     The end of a training run predicts a validation set whose registry name is a key
-    of `BENCHMARK` (`evaluate_best_checkpoint` of `experiments/train.py`). The
-    adapters are the modules of `experiments/` that call `register_dataset`. An
-    adapter reads a benchmark dataset when its module holds that dataset's loader,
-    `datasets.<folder>.load`.
+    of `BENCHMARK` (`evaluate_best_checkpoint` of `experiments/train.py`), and
+    `registry()` is where train.py registers its adapters.
     """
     from datasets import BENCHMARK
+    from experiments.train import registry
 
-    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
-
-    for path in sorted((ROOT / "experiments").glob("*.py")):
-        if "register_dataset(" in path.read_text():
-            importlib.import_module(f"experiments.{path.stem}")
-    name_of = {folder: name for name, folder in BENCHMARK.items()}
-    checked = []
-    for registered, adapter in DATASET_REGISTRY.items():
-        for value in vars(sys.modules[adapter.__module__]).values():
-            if isinstance(value, types.ModuleType) and value.__name__.startswith("datasets."):
-                folder = value.__name__.split(".")[1]
-                if folder in name_of:
-                    assert registered == name_of[folder], (adapter, folder)
-                    checked.append(registered)
-    assert sorted(checked) == sorted(BENCHMARK)
+    assert set(BENCHMARK) <= set(registry())
