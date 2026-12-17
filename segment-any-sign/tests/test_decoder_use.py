@@ -1466,7 +1466,8 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     youtube.write_text(json.dumps({"raw": {**SCORES, "decode": name},
                                    "filtered": {**SCORES, "decode": name}}))
     dgs = tmp_path / "by_hand.json"
-    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": name,
+    # this run's own file: add_result_row.py reads only a file whose checkpoint is in the run's folder
+    dgs.write_text(json.dumps({**FILE_BY_HAND, "decode": name, "checkpoint": f"dist/{run}/best.ckpt",
                                "clips": [{**CLIP, "pred": CLIP_SEGMENTS[name]}]}, indent=2))
     readme = tmp_path / "README.md"
     readme.write_text(README_BY_HAND)
