@@ -30,7 +30,7 @@ Each run reports **dev** numbers here — test is for the final benchmark table 
 
 ## Where a run writes
 
-Nothing a run writes is in the repository. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
+A run writes nothing into the repository but its prediction files, `<run>.json` and `<set>_<run>.json`: into `experiments/predictions/` on validation, and into `benchmark/predictions/`, which git ignores, under `--eval-split test`. Everything else goes to the folders below. Each folder is a key of the paths file (see Locations in [`../README.md`](../README.md)), and `python -m paths` shows them.
 
 | What | Key | Notes |
 |---|---|---|
@@ -330,4 +330,4 @@ The predictions of the 2023 E4s model (`SIGN_AUTO`) were visible to the annotato
 
 A mean row is printed by `score.py --mean` from the prediction files of its seeds. The 25 files, `experiments/predictions/signsuisse_*.json`, were written on CPU by `benchmark/predict_2026.py` in `sas` and `benchmark/predict_2023.py` in `sas2023`, on commit `71cca19`; each records its model, split and decoder or thresholds, and the commands are in the description of pull request #34.
 
-A training run validates on the same 100 clips beside DGS with `--val-datasets dgs_corpus,signsuisse` ([`train.py`](train.py)). It logs `validation_signsuisse_*`, sign level only and in frames, like every validation during training; SignSuisse cannot be the first validation set, which selects the checkpoint. When the run ends, it writes `experiments/predictions/signsuisse_<run>.json` beside the DGS file and scores it.
+A training run validates on the same 100 clips beside DGS with `--val-datasets dgs_corpus,signsuisse` ([`train.py`](train.py)). It logs `validation_signsuisse_*`, sign level only and in frames, like every validation during training; SignSuisse cannot be the first validation set, which selects the checkpoint. When the run ends, with the default `--eval-split validation`, it writes `experiments/predictions/signsuisse_<run>.json` beside the DGS file and scores it.

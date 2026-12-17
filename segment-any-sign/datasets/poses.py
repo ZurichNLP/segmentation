@@ -1,11 +1,10 @@
-"""What every corpus loader reads from a .pose file without decoding it.
+"""A .pose file's frame rate and frame count, read from its header without decoding the body.
 
-`pose_meta` gives a pose file's frame rate and frame count from its header, which is
-what a training adapter needs up front: it reads its windows itself. The Public DGS
-Corpus loader (`public_dgs_corpus/load.py`, `clip_specs_native`) and the SignSuisse
-adapter (`experiments/signsuisse_dataset.py`) read their pose files this way.
-pose-format is imported inside the function, so that every environment can import
-this module.
+`pose_meta` gives them, which is what a training adapter needs up front: it reads its
+windows itself. The Public DGS Corpus loader (`public_dgs_corpus/load.py`,
+`clip_specs_native`) and the SignSuisse adapter (`experiments/signsuisse_dataset.py`)
+read their pose files this way. pose-format is imported inside the function, so that
+every environment can import this module.
 """
 
 from __future__ import annotations

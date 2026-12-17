@@ -14,7 +14,9 @@ It logs them beside upstream's —
 **on train as well as validation**, under matching names (`train_sign_iou` /
 `validation_sign_iou`, and so on) so W&B can overlay the two curves in one panel.
 
-`validation_hm_iou` is still logged unchanged, but **selection is on
+Upstream's `validation_hm_iou` is not logged: upstream logs it in its own
+`validation_step`, which this class overrides and never calls, and
+`validation_hm_iou_ours` replaces it. **Selection is on
 `validation_mean_mf1s`** — the mean of sign and phrase mF1S, over the levels the
 run trains and the validation set annotates (the `levels` of its adapter,
 [`dataset_adapter.py`](dataset_adapter.py)), so a phrase-only run (YouTube) reports
@@ -391,9 +393,10 @@ class ValidationMetricsModel(PoseTaggingModel):
 
         self._log_classes(collected, prefix)
 
-        # mirrors upstream's validation_hm_iou so the two curves can be overlaid.
-        # Upstream logs its own `validation_hm_iou`; ours is named differently to
-        # avoid ever shadowing the metric that selects the checkpoint.
+        # mirrors upstream's validation_hm_iou, which is not logged here: upstream
+        # logs it in its own `validation_step`, which this class never calls. Ours
+        # is named differently to avoid ever shadowing the metric that selects the
+        # checkpoint in upstream's training.
         sign, phrase = ious.get("sign", 0.0), ious.get("phrase", 0.0)
         if sign > 0 and phrase > 0:
             self.log(f"{prefix}_hm_iou_ours", 2 * sign * phrase / (sign + phrase))
