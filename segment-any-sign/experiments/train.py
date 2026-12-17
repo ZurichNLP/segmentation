@@ -1381,9 +1381,9 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
     # the experiment id, without the date upstream appends to the directory:
     # one id names the run, the predictions and both tables
     run_id = run_dir.name.rsplit("-", 1)[0]
+    # predict_2026.py makes the folder of its --out
     folder = (here.parent / "benchmark" / "predictions" if split == "test"
               else here / "predictions")
-    folder.mkdir(parents=True, exist_ok=True)
     names = val_datasets.split(",")
 
     def predictions(name: str) -> Path:
