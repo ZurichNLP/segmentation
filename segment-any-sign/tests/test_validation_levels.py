@@ -62,9 +62,6 @@ def test_the_model_gets_the_levels_each_validation_set_annotates(monkeypatch):
     def next_step(args):
         raise Reached
 
-    # put back after the test: main() sets it for the run it starts
-    monkeypatch.setattr(ValidationMetricsModel, "val_dataset_levels",
-                        ValidationMetricsModel.val_dataset_levels)
     monkeypatch.setattr(train, "dry_run", next_step)
     with pytest.raises(Reached):
         start_main(monkeypatch, "--dry-run", "--val-datasets", "dgs_corpus,youtube_25")
@@ -74,10 +71,6 @@ def test_the_model_gets_the_levels_each_validation_set_annotates(monkeypatch):
 @needs(*UPSTREAM)
 @pytest.mark.usefixtures("project")
 def test_a_validation_set_that_annotates_no_level_the_run_trains_is_refused(monkeypatch):
-    from experiments.validation_metrics import ValidationMetricsModel
-
-    monkeypatch.setattr(ValidationMetricsModel, "val_dataset_levels",
-                        ValidationMetricsModel.val_dataset_levels)
     with pytest.raises(SystemExit, match="youtube_25 annotates the phrase level, which "
                                          "this run does not train"):
         start_main(monkeypatch, "--levels", "sign", "--val-datasets", "dgs_corpus,youtube_25")
@@ -94,10 +87,6 @@ def test_a_validation_set_that_annotates_no_level_the_run_trains_is_refused(monk
 ])
 def test_a_selection_metric_outside_the_mean_of_the_first_set_is_refused(options, level,
                                                                          monkeypatch):
-    from experiments.validation_metrics import ValidationMetricsModel
-
-    monkeypatch.setattr(ValidationMetricsModel, "val_dataset_levels",
-                        ValidationMetricsModel.val_dataset_levels)
     with pytest.raises(SystemExit, match=f"--select-on {options[1]} needs the {level} level"):
         start_main(monkeypatch, *options)
 
@@ -109,13 +98,10 @@ def test_a_selection_metric_outside_the_mean_of_the_first_set_is_refused(options
     ("sign_mf1s", "validation_sign_mf1s"), ("phrase_mf1s", "validation_phrase_mf1s")])
 def test_the_run_monitors_the_metric_of_its_select_on(value, monitor, monkeypatch):
     from experiments import train
-    from experiments.validation_metrics import ValidationMetricsModel
 
     def recorded(run_dir, args, mine, monitor):
         raise Reached(monitor)
 
-    monkeypatch.setattr(ValidationMetricsModel, "val_dataset_levels",
-                        ValidationMetricsModel.val_dataset_levels)
     monkeypatch.setattr(train, "link_slurm_log", lambda run_dir: None)
     monkeypatch.setattr(train, "write_run_config", recorded)
     with pytest.raises(Reached) as reached:
