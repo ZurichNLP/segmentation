@@ -145,26 +145,32 @@ def model_file(model_path: str | Path) -> Path:
     return path if path.suffix == ".ckpt" else path / "best.ckpt"
 
 
-def stored_decode(model_path: str | Path) -> str | None:
-    """The name of the decoder kept in the configuration of a model, or None.
+def stored_config(model_path: str | Path) -> dict:
+    """The configuration kept with a model, or {} when it keeps none.
 
     A checkpoint keeps its configuration under `hyper_parameters`, and a
     safetensors model in `config.json` beside `model.safetensors`. Our training
-    adds the key `decode` to the first (`experiments/validation_metrics.py`),
-    and upstream's export copies it into the second. The file is read, not the
-    loaded model: upstream's class takes the key and does not keep it.
-
-    None when the configuration has no such key: every checkpoint written
-    before the decoder was kept, and the shipped model.
+    adds the keys `decode` and `velocity` to the first
+    (`experiments/validation_metrics.py`), and upstream's export copies them into
+    the second. The file is read, not the loaded model: upstream's class takes the
+    keys and does not keep them.
     """
     import torch
 
     file = model_file(model_path)
     if file.suffix == ".safetensors":
         config = file.parent / "config.json"
-        return json.loads(config.read_text()).get("decode") if config.exists() else None
+        return json.loads(config.read_text()) if config.exists() else {}
     state = torch.load(file, map_location="cpu", weights_only=False)
-    return state.get("hyper_parameters", {}).get("decode")
+    return state.get("hyper_parameters", {})
+
+
+def stored_decode(model_path: str | Path) -> str | None:
+    """The name of the decoder kept in the configuration of a model (`stored_config`), or
+    None when it has no such key: every checkpoint written before the decoder was
+    kept, and the shipped model.
+    """
+    return stored_config(model_path).get("decode")
 
 
 def decoder_of_run(given: str | None, model_given: bool, stored: str | None):
@@ -195,6 +201,8 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     It also comes back with `stored_decode`, the name of the decoder kept in its
     configuration, or None when it keeps none (`stored_decode` above). That is
     the second place a script looks for its decoder, after its own `--decode`.
+    And with `stored_velocity`, whether its input has velocity as its configuration
+    keeps it, or None when it keeps none, which `takes_velocity` reads.
     """
     import torch
 
@@ -206,18 +214,20 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     path = Path(model_path)
     if path.suffix != ".ckpt":
         model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
-        model.stored_decode = stored_decode(path)
+        config = stored_config(path)
+        model.stored_decode, model.stored_velocity = config.get("decode"), config.get("velocity")
         return model
 
     state = torch.load(path, map_location=device, weights_only=False)
-    # read here, from the file: the loaded model does not keep the key
-    stored = state.get("hyper_parameters", {}).get("decode")
+    # read here, from the file: the loaded model does not keep the keys
+    config = state.get("hyper_parameters", {})
+    stored = config.get("decode")
     dropped = [key for key in TRAINING_ONLY_KEYS if key in state["state_dict"]]
     for key in dropped:
         state["state_dict"].pop(key)
     if not dropped:
         model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
-        model.stored_decode = stored
+        model.stored_decode, model.stored_velocity = stored, config.get("velocity")
         return model
 
     # load_from_checkpoint only takes a path, so the trimmed state goes via a
@@ -231,7 +241,7 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
         patched.unlink(missing_ok=True)
     print(f"dropped training-only keys: {', '.join(dropped)}")
     model = enable_masking(model.to(device).eval())
-    model.stored_decode = stored
+    model.stored_decode, model.stored_velocity = stored, config.get("velocity")
     return model
 
 
@@ -257,10 +267,30 @@ def prepare(pose, fps: float, velocity: bool = True):
 def takes_velocity(model) -> bool:
     """Whether `model` takes velocity: 6 values per joint with it, 3 without.
 
-    Read off `pose_dims`, (joints, values per joint), of its hyperparameters; a model
-    without it is taken for the shipped one, (50, 6).
+    The value kept with the model, where it keeps one: for a model loaded by
+    `load_checkpoint`, as read from its file (`stored_velocity`), never from the
+    hyperparameters of the loaded model, which upstream's class does not keep; for a
+    model still training, from its hyperparameters. A model that keeps none, as every
+    model trained before the value was kept and the shipped one, is read off
+    `pose_dims`, (joints, values per joint), of its hyperparameters; a model without
+    them is taken for the shipped one, (50, 6). A kept value that `pose_dims` contradicts
+    is an error, which names both.
     """
-    return tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
+    stored = (model.stored_velocity if hasattr(model, "stored_velocity")
+              else getattr(model.hparams, "velocity", None))
+    pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
+    if stored is None:
+        return pose_dims[1] >= 6
+    # The stored value and `pose_dims` must agree. This check knows one extra input
+    # only, velocity: three values per joint (x, y, z) without it, six with it. It was
+    # written when velocity was the only extra input a model could take. If another kind
+    # of input is ever added to the model, change this check with it: otherwise it will
+    # refuse a correct model, or accept a wrong one.
+    values = 6 if stored else 3
+    if pose_dims[1] != values:
+        raise ValueError(f"the model keeps velocity={stored}, which takes {values} values per "
+                         f"joint, but its pose_dims are {pose_dims}")
+    return bool(stored)
 
 
 def run_model(model, pose, fps: float, device: str):

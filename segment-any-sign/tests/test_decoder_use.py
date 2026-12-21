@@ -772,7 +772,8 @@ def start_main(monkeypatch, *arguments) -> None:
     monkeypatch.setattr(common, "create_bio", common.create_bio)
     monkeypatch.setattr(common, "open", open, raising=False)
     for name in ("val_dataset_names", "val_dataset_levels", "levels", "accumulate",
-                 "grad_log_every", "metrics_every_n_steps", "class_weights", "decoder"):
+                 "grad_log_every", "metrics_every_n_steps", "class_weights", "decoder",
+                 "velocity"):
         monkeypatch.setattr(ValidationMetricsModel, name, getattr(ValidationMetricsModel, name))
 
     # the run folder is not what these tests are about: no link `dist` is made

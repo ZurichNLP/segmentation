@@ -120,6 +120,9 @@ def _empty() -> dict:
 class ValidationMetricsModel(PoseTaggingModel):
     """PoseTaggingModel reporting the benchmark's metrics on train and validation.
 
+    Every checkpoint keeps the decoder of its run, and the velocity of its input when
+    `train.py` built it, among its hyperparameters (`__init__`).
+
     Also restores 2023's **inverse class-frequency weighting** when it is set.
     Upstream replaced that weighting with a Dice term on the sign head, so
     switching Dice off leaves a plain unweighted NLL that is neither model's
@@ -153,6 +156,13 @@ class ValidationMetricsModel(PoseTaggingModel):
     #: checkpoint: see `__init__`.
     decoder = choose_decoder(None)
 
+    #: Whether the input of the run has velocity, from `--velocity`: `train.py` sets it
+    #: before the model is built. Kept in every checkpoint of the run as the
+    #: hyperparameter `velocity` (see `__init__`), where `load_checkpoint` of
+    #: benchmark/predict_2026.py reads it. None, the default, keeps no key: a model built
+    #: outside `train.py` keeps none, and is read off its `pose_dims`.
+    velocity = None
+
     #: The record of the run, as in its run_config.json: `train.py` sets it from
     #: `write_run_config` before the model is built. Every checkpoint keeps it
     #: under a key of its own, "run_config" (`on_save_checkpoint`). None in a dry
@@ -178,6 +188,14 @@ class ValidationMetricsModel(PoseTaggingModel):
         # does not keep it: `load_checkpoint` of benchmark/predict_2026.py
         # reads it from the file.
         self.save_hyperparameters({"decode": self.decoder.name})
+        # The velocity of the input of the run, beside the decoder, when `train.py` set
+        # it. A run whose option and data disagree (`pose_dims`, from the shape of its
+        # items) stops here, before its first step: `takes_velocity` checks the two.
+        if self.velocity is not None:
+            from benchmark.predict_2026 import takes_velocity
+
+            self.save_hyperparameters({"velocity": self.velocity})
+            takes_velocity(self)
         # The record keeps the decoder too, as `args.decode`; `train.py` sets both
         # from one decoder (`set_decoder`). A model is not built while the two
         # differ, so no checkpoint can name two decoders, and a run stops here,

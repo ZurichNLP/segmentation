@@ -470,6 +470,8 @@ def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
         args.patience = max(1, round(0.1 * args.epochs))
 
     args.velocity = mine.velocity == "on"
+    # kept in every checkpoint of the run, where the prediction scripts read it
+    ValidationMetricsModel.velocity = args.velocity
     # upstream's fps_aug stays off for good: its tempo branch mislabels frames.
     # `--fps-aug on` selects ours, which the dataset adapters read from here
     args.fps_aug = False
