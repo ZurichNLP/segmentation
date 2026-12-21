@@ -106,6 +106,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from benchmark.prediction_file import default_name, new_record, progress_line, rle, write
 from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 
@@ -232,17 +233,6 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     model = enable_masking(model.to(device).eval())
     model.stored_decode = stored
     return model
-
-
-def rle(values) -> list[list[int]]:
-    """Run-length encode frame labels, so they fit in the JSON."""
-    out: list[list[int]] = []
-    for value in np.asarray(values).tolist():
-        if out and out[-1][0] == value:
-            out[-1][1] += 1
-        else:
-            out.append([int(value), 1])
-    return out
 
 
 def prepare(pose, fps: float, velocity: bool = True):
@@ -374,9 +364,8 @@ def main() -> None:
     pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
     velocity = takes_velocity(model)
 
-    name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
-                            f"{name}_{args.split}_2026.json")
+                            default_name(args.dataset, args.split, "2026"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"dataset      {args.dataset}  (datasets/{BENCHMARK[args.dataset]})")
@@ -401,9 +390,7 @@ def main() -> None:
                                            args.device)
         total_frames = len(frame_times)
 
-        record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
-                  **({"group": clip["group"]} if "group" in clip else {}),
-                  "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
+        record = new_record(clip["id"], total_frames, clip["fps"], clip.get("group"))
 
         for their_name, our_name in LEVELS.items():
             gold_bio = gold_labels(clip["spans"][our_name], frame_times)
@@ -419,26 +406,21 @@ def main() -> None:
             record["pred_bio"][our_name] = rle(pred_bio)
 
         clips.append(record)
-        print(f"  {record['id']:<24} {total_frames:>7} frames  "
-              f"sign {len(record['pred']['sign']):>5}/{len(record['gold']['sign']):<5} "
-              f"phrase {len(record['pred']['phrase']):>4}/{len(record['gold']['phrase']):<4} "
-              f"({time.time() - started:.0f}s)", flush=True)
+        print(progress_line(record, started), flush=True)
 
-    out_path.write_text(json.dumps({
-        "dataset": BENCHMARK[args.dataset], "split": args.split,
-        "model": args.label, "checkpoint": str(model_path),
-        # argmax decoding has no thresholds; score.py renders the absence as "-"
-        "thresholds": {},
-        "source": options.get("source"),
-        "chunking": "padded last chunk, masked",
-        # the decoder of the stored segments, by its name in metrics/decoders.py
-        "decode": decoder.name,
-        "velocity": velocity,
-        "pose_dims": list(pose_dims),
-        "phrase_gold": options.get("phrase"),
-        "pipeline": "sign_language_segmentation main (dist/2026)",
-        "clips": clips,
-    }, indent=2))
+    write(out_path,
+          {"dataset": BENCHMARK[args.dataset], "split": args.split,
+           "model": args.label, "checkpoint": str(model_path),
+           # argmax decoding has no thresholds; score.py renders the absence as "-"
+           "thresholds": {}},
+          {"source": options.get("source"),
+           "chunking": "padded last chunk, masked",
+           # the decoder of the stored segments, by its name in metrics/decoders.py
+           "decode": decoder.name,
+           "velocity": velocity,
+           "pose_dims": list(pose_dims),
+           "phrase_gold": options.get("phrase")},
+          "sign_language_segmentation main (dist/2026)", clips)
 
     print(f"\n{len(clips)} clips in {time.time() - started:.0f}s")
     print(f"wrote {out_path}")

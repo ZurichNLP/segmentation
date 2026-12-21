@@ -1409,18 +1409,17 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         print(f"note: {len(candidates)} checkpoints here, testing the newest "
               f"({checkpoint.name}); others: {[c.name for c in candidates[:-1]]}")
 
+    from benchmark.prediction_file import run_file_name, run_id
+
     registered = registry()
     here = Path(__file__).resolve().parent
-    # the experiment id, without the date upstream appends to the directory:
-    # one id names the run, the predictions and both tables
-    run_id = run_dir.name.rsplit("-", 1)[0]
     # predict_2026.py makes the folder of its --out
     folder = (here.parent / "benchmark" / "predictions" if split == "test"
               else here / "predictions")
     names = val_datasets.split(",")
 
     def predictions(name: str) -> Path:
-        return folder / (f"{run_id}.json" if name == "dgs_corpus" else f"{name}_{run_id}.json")
+        return folder / run_file_name(name, run_dir.name)
 
     steps = []
     for name in names:
@@ -1428,7 +1427,7 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
             steps += [[sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
                        "--dataset", name, "--split", split, "--model", str(checkpoint),
                        *(["--phrase", phrase] if name == "dgs_corpus" else []),
-                       "--label", run_id, "--out", str(predictions(name))],
+                       "--label", run_id(run_dir.name), "--out", str(predictions(name))],
                       [sys.executable, str(here.parent / "benchmark" / "score.py"),
                        str(predictions(name))]]
     if split == "validation" and any(registered[name].scorer() == "eval_youtube"

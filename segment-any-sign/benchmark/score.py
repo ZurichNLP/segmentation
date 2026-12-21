@@ -61,6 +61,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
+from benchmark.prediction_file import unrle
 from metrics import LEVELS as LEVEL_NAMES
 from metrics import (aggregate, decoder_names, frame_scores,  # noqa: E402
                      get_decoder, mf1s_from_counts, on_time_grid, segment_scores)
@@ -70,11 +71,6 @@ COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
 HEADERS = {"frame_f1": "F1-ma", "frame_f1_micro": "F1-mi", "iou": "IoU",
            "percentage": "%", "mf1s": "mF1S"}  # the header of each column
 SEED = re.compile(r"_s(\d+)$")  # the seed at the end of a model name
-
-
-def unrle(runs) -> np.ndarray:
-    """Expand run-length encoded frame labels."""
-    return np.concatenate([np.full(count, value, dtype=np.int64) for value, count in runs])
 
 
 def predicted_segments(clip: dict, level: str, decoder=None) -> list:

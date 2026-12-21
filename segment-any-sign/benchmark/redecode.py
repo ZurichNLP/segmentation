@@ -60,7 +60,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark.score import unrle
+from benchmark.prediction_file import decoder_named, unrle
 from metrics import decoder_names, get_decoder
 
 
@@ -76,8 +76,7 @@ def refusal(payload: dict) -> str | None:
                 "probabilities with thresholds, as predict_2023.py does, and not "
                 "from its stored labels, which are the argmax. They cannot be made "
                 "again from this file")
-    # a file without the field was written before 2026-09-09, by upstream's function
-    named = payload.get("decode", "upstream")
+    named = decoder_named(payload)
     try:
         decoder = get_decoder(named)
     except ValueError as error:

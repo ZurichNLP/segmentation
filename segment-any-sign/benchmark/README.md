@@ -44,6 +44,8 @@ python benchmark/score.py benchmark/predictions/*.json
 
 `redecode.py` changes the decoder that a prediction file is stored with. Its docstring, which `python benchmark/redecode.py --help` prints, says what it does, when to use it and when not.
 
+The format of a prediction file is defined once, in [`prediction_file.py`](prediction_file.py): the record of a clip, the run-length encoding of its frame labels, the order of the fields of a file, the names of the files, and how a file written before its decoder was kept is read. Both prediction scripts write through it; `score.py`, `redecode.py`, `../experiments/train.py` and `../experiments/add_result_row.py` read through it. It imports numpy only, so that `predict_2023.py` imports it in `sas2023`.
+
 For the Public DGS Corpus, clips, filters and gold come from [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py) for every model: `iter_clips` reads the TFDS build at 25fps, `iter_clips_native` the archived `.pose` originals at 50fps. Each model gets the one it was developed against. Predictions land in `predictions/*.json` as segments plus RLE'd frame labels, with the gold spans as annotated, in whole milliseconds (`gold_ms`).
 
 The two folders are keys of the paths file, `data.public_dgs_corpus.tfds` and `data.public_dgs_corpus.downloads`: see Locations in [`../README.md`](../README.md). The prediction scripts take no option for them; `python -m paths data.public_dgs_corpus.downloads` shows the folder in use.
