@@ -802,7 +802,7 @@ def test_the_fixture_has_two_different_checkpoints(run_folder):
 @needs(*UPSTREAM)
 def test_newest_checkpoint_takes_best_unless_asked_for_last(run_folder):
     """Used by eval_youtube.py, plot_segmentation.py and add_result_row.py."""
-    from experiments.plot_segmentation import newest_checkpoint
+    from experiments.checkpoints import newest_checkpoint
 
     folder, _ = run_folder
     assert newest_checkpoint(folder) == folder / "best.ckpt"

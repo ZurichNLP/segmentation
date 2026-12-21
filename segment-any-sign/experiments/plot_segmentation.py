@@ -112,19 +112,6 @@ def reuse_note(given: str | None, records: list[dict]) -> str | None:
             f"without --reuse to decode again.")
 
 
-def __getattr__(name: str):
-    """`newest_checkpoint`, of `checkpoints.py`, under the name this module has kept.
-
-    Imported when it is asked for: `checkpoints.py` imports torch and Lightning, and this
-    module imports without them (its tests that need neither run where they are missing).
-    """
-    if name == "newest_checkpoint":
-        from experiments.checkpoints import newest_checkpoint
-
-        return newest_checkpoint
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 # one loader for every evaluation path, so a checkpoint that scores in the
 # benchmark also plots here — see benchmark/predict_2026.py
 from benchmark.predict_2026 import (gold_labels, load_checkpoint,  # noqa: E402,F401
