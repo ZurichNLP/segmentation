@@ -6,6 +6,11 @@ upstream's — this only swaps the dataset for `dgs_corpus`
 filters and gold that [`../benchmark/`](../benchmark/) scores, and then calls
 `sign_language_segmentation.train.train()` unchanged.
 
+`main()` resolves every option of a run first (`resolve_options`), then replaces the
+names of upstream's package that a run needs replaced (`patch_upstream`), then trains.
+This file still does many things, from the options of a run to its end; splitting it
+into modules by responsibility would be a refactor of its own, not done yet.
+
 Every hyperparameter is upstream's `args.py`; anything not passed keeps its 2026
 default **except** for the overrides below. Augmentation and all three dropouts
 are on by default since 2026-09-15 — the recipe of pretraining run 9, whose
@@ -289,28 +294,20 @@ def project_parser() -> argparse.ArgumentParser:
     return ours
 
 
-def main() -> None:
-    # Take our flags out of argv first: upstream's args.py calls parse_args() at
-    # import time and rejects anything it does not know.
-    mine, rest = project_parser().parse_known_args()
-    # the options as given, for run_config.json: below, `mine` is resolved in place
-    given = argparse.Namespace(**vars(mine))
-    sys.argv = [sys.argv[0]] + rest
+def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
+    """Every rule that resolves an option of a run, in the order main() applies them.
 
-    # register every dataset before anything asks the registry for one
-    registered = registry()
+    `args` is upstream's namespace and `mine` the options of this script, both resolved
+    in place; `rest` the command line upstream parsed; `registered` the datasets. Sets
+    the class attributes of `ValidationMetricsModel` that the options decide and prints
+    what the rules print (the items of the training set, the class weights). Reads no
+    training window, so it runs before `patch_upstream`. Returns what the rest of main()
+    reads: the validation sets, the worker budget, the monitored metric, the class
+    weighting, the decoder and the adapters of the training datasets.
+    """
     from experiments import dgs_dataset
-
-    from sign_language_segmentation.args import args
-
-    # After the arguments, so that --help needs no location, and before any
-    # work: every value of the paths file must be a location, also in a key
-    # this run does not use, because run_config.json records them all, and
-    # `write_run_config` runs only after the class weights and the data report.
-    paths.describe()
-
-    # before anything that writes below dist/
-    link_dist()
+    from experiments.validation_metrics import LEVELS as OUR_NAME
+    from experiments.validation_metrics import ValidationMetricsModel
 
     # Upstream's args.py prints the parsed Namespace at import — before any of
     # this — so that first line still shows `datasets='all'` and the two
@@ -330,10 +327,6 @@ def main() -> None:
     args.corpus = args.poses = joined([adapter.corpus() for adapter in trained])
     args.data_loader = joined([adapter.data_loader for adapter in trained])
 
-    import sign_language_segmentation.bin as upstream_bin
-    import sign_language_segmentation.train as upstream_train
-    from sign_language_segmentation.train import _dated_run_name, train
-
     # A dry run or a --limit run is never a result. Prefix its name so any
     # artefact it leaves is obviously throwaway even months later, and so it can
     # never collide with a real experiment id.
@@ -350,15 +343,6 @@ def main() -> None:
         args.wandb_project = "segment-any-sign"
     set_wandb_dir(args, rest)
 
-    # Upstream's train() instantiates whatever `PoseTaggingModel` names in its own
-    # module namespace, so swapping the symbol there is enough to get the extra
-    # metrics without touching upstream code or copying its training loop.
-    from experiments.validation_metrics import ValidationMetricsModel
-    upstream_train.PoseTaggingModel = ValidationMetricsModel
-    # And in upstream's loader, which builds the model of --finetune_from under its own
-    # name: with load_from_checkpoint for a .ckpt, from config.json for an export.
-    # How to use the option: README.md.
-    upstream_bin.PoseTaggingModel = ValidationMetricsModel
     if args.finetune_from:
         from benchmark.predict_2026 import model_file
 
@@ -366,31 +350,10 @@ def main() -> None:
 
         args.finetune_source = source_of(model_file(args.finetune_from))
 
-    # Validate on a list of datasets, not one. Upstream builds a single DEV
-    # loader; wrapping `get_dataloader` turns that call into one loader per named
-    # dataset, which Lightning accepts as a list and reports with a
-    # `dataloader_idx` the model maps back to a name.
+    # Validate on a list of datasets, not one (`patch_upstream` makes their loaders).
     val_names = tuple((mine.val_datasets or args.datasets).split(","))
     ValidationMetricsModel.val_dataset_names = val_names
     args.val_datasets = ",".join(val_names)
-    _get_dataloader = upstream_train.get_dataloader
-
-    def get_dataloader_multi(split, dataset_names, args, **kwargs):
-        if str(split) == "dev":
-            # The worker count applies here too: validation reads *whole* videos,
-            # 167 of them per pass, so it is the most IO-bound part of the run.
-            # These loaders run inside one validation pass, so they share the one
-            # budget rather than each taking it.
-            built = [_get_dataloader(split, name, args, **kwargs)
-                     for name in val_names]
-            shares = _split_workers([loader.dataset for loader in built], workers)
-            return [_report_workers(_with_workers(loader, share), f"dev/{name}")
-                    for loader, share, name in zip(built, shares, val_names)]
-        loader = _get_dataloader(split, dataset_names, args, **kwargs)
-        if str(split) == "train" and mine.sampling == "frame":
-            return _report_workers(frame_uniform_loader(loader, workers),
-                                   f"train/{dataset_names}")
-        return _report_workers(_with_workers(loader, workers), f"{split}/{dataset_names}")
 
     # upstream hardcodes num_workers=8; reading is the bottleneck, so this is
     # the single most valuable knob on a many-core node. Affinity, not
@@ -405,55 +368,10 @@ def main() -> None:
     # `frame_uniform_loader` for the training loader, cap it at the size of the
     # dataset, and `_split_workers` divides it among the validation sets.
     args.num_workers = workers
-    upstream_train.get_dataloader = get_dataloader_multi
 
-    # Validate on a step schedule, not an epoch one. `check_val_every_n_epoch=None`
-    # is what lets `val_check_interval` count steps *across* epoch boundaries —
-    # without it Lightning requires the interval to fit inside one epoch, which
-    # 100 steps does not on DGS (10 steps per epoch). Wrapped in a shim rather
-    # than mutating the pytorch_lightning module itself.
-    from experiments.checkpoints import WholeFileCheckpointIO, last_checkpoint, turn_off_save_last
-
-    class _TrainerShim:
-        def __init__(self, module, extra):
-            self._module, self._extra = module, extra
-
-        def __getattr__(self, name):
-            return getattr(self._module, name)
-
-        def Trainer(self, *args, **kwargs):
-            # last.ckpt is written by the callback of last_checkpoint, at every
-            # validation; upstream's own last.ckpt, a copy of best.ckpt, is turned off
-            turn_off_save_last(kwargs.get("callbacks") or [])
-            merged = {**kwargs, **self._extra}
-            # callbacks are *added* to upstream's, never substituted for them:
-            # replacing the list would drop ModelCheckpoint and EarlyStopping
-            extra_callbacks = self._extra.get("callbacks") or []
-            if extra_callbacks:
-                merged["callbacks"] = list(kwargs.get("callbacks") or []) + \
-                    list(extra_callbacks)
-            # the same for plugins; one may be given alone, not in a list
-            upstream_plugins = kwargs.get("plugins") or []
-            if not isinstance(upstream_plugins, (list, tuple)):
-                upstream_plugins = [upstream_plugins]
-            merged["plugins"] = list(upstream_plugins) + list(self._extra.get("plugins") or [])
-            return self._module.Trainer(*args, **merged)
-
-    # Everything the user sets is in *gradient* steps. Lightning's
-    # `val_check_interval` is the one exception: it counts training batches
-    # (`total_batch_idx`), so under accumulation it must be scaled or validation
-    # would fire every `val_every / accumulate` gradient steps. `global_step`,
-    # which drives checkpointing, early stopping and `metrics_every_n_steps`,
-    # already counts optimiser steps, and OneCycle is sized in them too.
-    # `val_check_interval` is filled in below, once `--val-every` is resolved
-    # against the step budget. The dict is captured by reference.
-    trainer_extra = {"val_check_interval": None,
-                     "check_val_every_n_epoch": None,
-                     "accumulate_grad_batches": mine.accumulate,
-                     "gradient_clip_val": mine.grad_clip or None}
+    # the model sizes its schedule in optimiser steps, and logs gradient norms this often
     ValidationMetricsModel.accumulate = mine.accumulate
     ValidationMetricsModel.grad_log_every = mine.grad_log_every
-    upstream_train.pl = _TrainerShim(upstream_train.pl, trainer_extra)
 
     # The levels the training datasets annotate, their adapters' `levels`: YouTube's
     # subtitle cues are translation units, so it supervises phrases only, and the
@@ -479,7 +397,6 @@ def main() -> None:
                          f"select the checkpoint: name it after the dataset the run trains on")
     ValidationMetricsModel.val_dataset_levels = tuple(
         registered[name].levels for name in val_names)
-    from experiments.validation_metrics import LEVELS as OUR_NAME
     for name, annotated in zip(val_names, ValidationMetricsModel.val_dataset_levels):
         if not set(annotated) & set(ValidationMetricsModel.levels):
             raise SystemExit(
@@ -544,7 +461,6 @@ def main() -> None:
         if mine.val_every is None:
             mine.val_every = max(1, min(mine.max_steps // 100, steps_per_epoch))
 
-    trainer_extra["val_check_interval"] = mine.val_every * mine.accumulate
     # as resolved, for run_config.json and W&B: `options` there holds them as given
     args.max_steps, args.val_every = mine.max_steps, mine.val_every
 
@@ -561,32 +477,6 @@ def main() -> None:
     args.fps_aug = False
     args.fps_resample = mine.fps_aug == "on"
     args.tempo_stretch = mine.tempo_stretch == "on"
-
-    # `fps_aug` upstream controls *two* things: the resampling, and which label
-    # builder runs (`create_bio_from_times` when on, `create_bio` when off).
-    # Turning augmentation off would therefore silently change the gold, and
-    # disagree with the timestamp-based gold `benchmark/predict_2026.py`
-    # builds at eval. Make the label rule the same either way, so the flag means
-    # only what its name says.
-    import numpy as np
-
-    from sign_language_segmentation.datasets import common as _common
-    from sign_language_segmentation.utils.bio import create_bio_from_times
-
-    def _create_bio_from_times_shim(annotations, num_frames, fps):
-        times_ms = np.arange(num_frames, dtype=np.float32) / fps * 1000
-        return create_bio_from_times(annotations, times_ms)
-
-    _common.create_bio = _create_bio_from_times_shim
-
-    # Pose windows are read one frame at a time, and Python's default 8 KB
-    # buffer turns that into a syscall per frame. On the network share each
-    # costs a round trip, so a 1024-frame window took 0.33 s to move 6.8 MB —
-    # twenty times slower than the share's 392 MB/s. A 4 MB buffer coalesces
-    # them: 0.33 s -> 0.031 s, measured. `open` is resolved from module globals
-    # before builtins, so binding it here reaches every read in that module and
-    # nothing else.
-    _common.open = functools.partial(builtins.open, buffering=4 * 1024 * 1024)
 
     # Upstream always installs EarlyStopping with `patience`; making patience
     # exceed the epoch budget is how it is disabled without patching the loop.
@@ -629,9 +519,170 @@ def main() -> None:
     # who launches the run chooses it; nothing here derives it from the recipe.
     decoder = set_decoder(args, mine.decode)
 
+    return argparse.Namespace(val_names=val_names, workers=workers, monitor=monitor,
+                              weighting=weighting, decoder=decoder, trained=trained)
+
+
+def patch_upstream(mine, val_names, workers) -> dict:
+    """The six names of upstream's package that a run replaces in memory, each with its reason.
+
+    `PoseTaggingModel` of upstream's training and of its loader, `get_dataloader` and `pl`
+    of its training, and `create_bio` and `open` of `datasets/common.py`. Called after
+    `resolve_options`, since the loaders need the validation sets and the worker budget,
+    and before any code that the replacements change runs. tests/test_upstream_names.py
+    fails when upstream renames one of them, or stops using it where it is replaced.
+
+    Returns `trainer_extra`, what the replaced `pl` adds to the arguments of upstream's
+    Trainer; main() adds the callbacks and the plugins of the run to it.
+    """
+    import sign_language_segmentation.bin as upstream_bin
+    import sign_language_segmentation.train as upstream_train
+
+    from experiments.checkpoints import turn_off_save_last
+    from experiments.validation_metrics import ValidationMetricsModel
+
+    # Upstream's train() instantiates whatever `PoseTaggingModel` names in its own
+    # module namespace, so swapping the symbol there is enough to get the extra
+    # metrics without touching upstream code or copying its training loop.
+    upstream_train.PoseTaggingModel = ValidationMetricsModel
+    # And in upstream's loader, which builds the model of --finetune_from under its own
+    # name: with load_from_checkpoint for a .ckpt, from config.json for an export.
+    # How to use the option: README.md.
+    upstream_bin.PoseTaggingModel = ValidationMetricsModel
+
+    # Validate on a list of datasets, not one. Upstream builds a single DEV
+    # loader; wrapping `get_dataloader` turns that call into one loader per named
+    # dataset, which Lightning accepts as a list and reports with a
+    # `dataloader_idx` the model maps back to a name.
+    _get_dataloader = upstream_train.get_dataloader
+
+    def get_dataloader_multi(split, dataset_names, args, **kwargs):
+        if str(split) == "dev":
+            # The worker count applies here too: validation reads *whole* videos,
+            # 167 of them per pass, so it is the most IO-bound part of the run.
+            # These loaders run inside one validation pass, so they share the one
+            # budget rather than each taking it.
+            built = [_get_dataloader(split, name, args, **kwargs)
+                     for name in val_names]
+            shares = _split_workers([loader.dataset for loader in built], workers)
+            return [_report_workers(_with_workers(loader, share), f"dev/{name}")
+                    for loader, share, name in zip(built, shares, val_names)]
+        loader = _get_dataloader(split, dataset_names, args, **kwargs)
+        if str(split) == "train" and mine.sampling == "frame":
+            return _report_workers(frame_uniform_loader(loader, workers),
+                                   f"train/{dataset_names}")
+        return _report_workers(_with_workers(loader, workers), f"{split}/{dataset_names}")
+    upstream_train.get_dataloader = get_dataloader_multi
+
+    # Validate on a step schedule, not an epoch one. `check_val_every_n_epoch=None`
+    # is what lets `val_check_interval` count steps *across* epoch boundaries —
+    # without it Lightning requires the interval to fit inside one epoch, which
+    # 100 steps does not on DGS (10 steps per epoch). Wrapped in a shim rather
+    # than mutating the pytorch_lightning module itself.
+    class _TrainerShim:
+        def __init__(self, module, extra):
+            self._module, self._extra = module, extra
+
+        def __getattr__(self, name):
+            return getattr(self._module, name)
+
+        def Trainer(self, *args, **kwargs):
+            # last.ckpt is written by the callback of last_checkpoint, at every
+            # validation; upstream's own last.ckpt, a copy of best.ckpt, is turned off
+            turn_off_save_last(kwargs.get("callbacks") or [])
+            merged = {**kwargs, **self._extra}
+            # callbacks are *added* to upstream's, never substituted for them:
+            # replacing the list would drop ModelCheckpoint and EarlyStopping
+            extra_callbacks = self._extra.get("callbacks") or []
+            if extra_callbacks:
+                merged["callbacks"] = list(kwargs.get("callbacks") or []) + \
+                    list(extra_callbacks)
+            # the same for plugins; one may be given alone, not in a list
+            upstream_plugins = kwargs.get("plugins") or []
+            if not isinstance(upstream_plugins, (list, tuple)):
+                upstream_plugins = [upstream_plugins]
+            merged["plugins"] = list(upstream_plugins) + list(self._extra.get("plugins") or [])
+            return self._module.Trainer(*args, **merged)
+
+    # Everything the user sets is in *gradient* steps. Lightning's
+    # `val_check_interval` is the one exception: it counts training batches
+    # (`total_batch_idx`), so under accumulation it must be scaled or validation
+    # would fire every `val_every / accumulate` gradient steps. `global_step`,
+    # which drives checkpointing, early stopping and `metrics_every_n_steps`,
+    # already counts optimiser steps, and OneCycle is sized in them too.
+    # `--val-every` is resolved by now. The dict is captured by reference: main()
+    # adds the callbacks and the plugins of the run to it.
+    trainer_extra = {"val_check_interval": mine.val_every * mine.accumulate,
+                     "check_val_every_n_epoch": None,
+                     "accumulate_grad_batches": mine.accumulate,
+                     "gradient_clip_val": mine.grad_clip or None}
+    upstream_train.pl = _TrainerShim(upstream_train.pl, trainer_extra)
+
+    # `fps_aug` upstream controls *two* things: the resampling, and which label
+    # builder runs (`create_bio_from_times` when on, `create_bio` when off).
+    # Turning augmentation off would therefore silently change the gold, and
+    # disagree with the timestamp-based gold `benchmark/predict_2026.py`
+    # builds at eval. Make the label rule the same either way, so the flag means
+    # only what its name says.
+    import numpy as np
+
+    from sign_language_segmentation.datasets import common as _common
+    from sign_language_segmentation.utils.bio import create_bio_from_times
+
+    def _create_bio_from_times_shim(annotations, num_frames, fps):
+        times_ms = np.arange(num_frames, dtype=np.float32) / fps * 1000
+        return create_bio_from_times(annotations, times_ms)
+
+    _common.create_bio = _create_bio_from_times_shim
+
+    # Pose windows are read one frame at a time, and Python's default 8 KB
+    # buffer turns that into a syscall per frame. On the network share each
+    # costs a round trip, so a 1024-frame window took 0.33 s to move 6.8 MB —
+    # twenty times slower than the share's 392 MB/s. A 4 MB buffer coalesces
+    # them: 0.33 s -> 0.031 s, measured. `open` is resolved from module globals
+    # before builtins, so binding it here reaches every read in that module and
+    # nothing else.
+    _common.open = functools.partial(builtins.open, buffering=4 * 1024 * 1024)
+
+    return trainer_extra
+
+
+def main() -> None:
+    # Take our flags out of argv first: upstream's args.py calls parse_args() at
+    # import time and rejects anything it does not know.
+    mine, rest = project_parser().parse_known_args()
+    # the options as given, for run_config.json: below, `mine` is resolved in place
+    given = argparse.Namespace(**vars(mine))
+    sys.argv = [sys.argv[0]] + rest
+
+    # register every dataset before anything asks the registry for one
+    registered = registry()
+
+    from sign_language_segmentation.args import args
+
+    # After the arguments, so that --help needs no location, and before any
+    # work: every value of the paths file must be a location, also in a key
+    # this run does not use, because run_config.json records them all, and
+    # `write_run_config` runs only after the class weights and the data report.
+    paths.describe()
+
+    # before anything that writes below dist/
+    link_dist()
+
+    # Every option of the run first, then the names of upstream's package a run
+    # replaces: the option rules build the item lists of the training datasets and
+    # count their labels from the spans, and run no code the replacements change.
+    resolved = resolve_options(args, mine, rest, registered)
+    trainer_extra = patch_upstream(mine, resolved.val_names, resolved.workers)
+    val_names, monitor, trained = resolved.val_names, resolved.monitor, resolved.trained
+
+    from experiments.checkpoints import WholeFileCheckpointIO, last_checkpoint
+    from experiments.validation_metrics import ValidationMetricsModel
+    from sign_language_segmentation.train import _dated_run_name, train
+
     report_effective_config(args, mine, _dated_run_name(args.run_name))
     # said once, after the configuration it is about; it changes and stops nothing
-    if warning := decoder_warning(weighting, decoder.name):
+    if warning := decoder_warning(resolved.weighting, resolved.decoder.name):
         print(warning)
 
     run_dir = Path("dist") / _dated_run_name(args.run_name)
