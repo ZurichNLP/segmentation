@@ -40,9 +40,11 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
           level: str = "sentence", decode: str | None = None) -> dict:
     """Run the model over each dev clip and pool the four metrics.
 
-    Per-clip means for frame F1, IoU and `%`; mF1S from counts pooled over the
-    corpus, never averaged per clip — that is how `score.py` does it and mixing
-    the two conventions is how two numbers for one model start to disagree.
+    Each clip is scored by `frame_scores` and `segment_scores` of `metrics`, as
+    `score.py` scores one, and the clips are pooled by `aggregate`, as `score.py`
+    pools them: per-clip means for frame F1, IoU and `%`; mF1S from counts pooled
+    over the corpus, never averaged per clip. Mixing the two conventions is how two
+    numbers for one model start to disagree. With no clip scored, mF1S is 0.0.
 
     `decode` is the value of `--decode`, or None when it was not given: then the
     decoder kept in the checkpoint is used, and `b-honouring` when it keeps
@@ -55,16 +57,14 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
 
     from benchmark.predict_2026 import gold_labels, load_checkpoint, run_model
     from datasets.youtube_sl25 import load as yt
-    from metrics import (BIO_2026_TO_OURS, choose_decoder, frame_f1,
-                         frame_f1_micro, global_iou, mf1s_from_counts,
-                         segment_counts, segment_percentage)
+    from metrics import (BIO_2026_TO_OURS, aggregate, choose_decoder, frame_scores,
+                         segment_scores)
 
     model = load_checkpoint(str(checkpoint), device=device)
     decoder = choose_decoder(decode, model.stored_decode)
 
     specs = list(yt.clip_specs("validation", dev_filter=dev_filter))[:limit]
-    pooled = {"frame_f1": [], "frame_f1_micro": [], "iou": [], "percentage": []}
-    counts = None
+    per_clip = []
     skipped = 0
 
     for done, spec in enumerate(specs, 1):
@@ -90,20 +90,15 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
         pred_bio = np.array([BIO_2026_TO_OURS.get(int(v), 0) for v in predicted])
         pred_segments = decoder.decode(pred_bio)
 
-        pooled["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))
-        pooled["frame_f1_micro"].append(
-            frame_f1_micro(pred_bio, gold_bio, labels=None))
-        pooled["iou"].append(global_iou(pred_segments, gold_segments, len(times)))
-        pooled["percentage"].append(
-            segment_percentage(pred_segments, gold_segments))
-        batch = segment_counts(pred_segments, gold_segments)
-        counts = batch if counts is None else counts + batch
+        per_clip.append({**frame_scores(pred_bio, gold_bio, labels=None),
+                         **segment_scores(pred_segments, gold_segments, len(times))})
         if done % 20 == 0:
             print(f"  {done}/{len(specs)}", flush=True)
 
-    result = {key: float(np.mean(values)) for key, values in pooled.items()}
-    result["mf1s"] = float(mf1s_from_counts(counts)) if counts is not None else 0.0
-    result["clips"] = len(pooled["frame_f1"])
+    result = aggregate(per_clip)
+    if not per_clip:
+        result["mf1s"] = 0.0
+    result["clips"] = len(per_clip)
     result["skipped"] = skipped
     result["decode"] = decoder.name
     return result

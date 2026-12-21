@@ -85,9 +85,8 @@ from sign_language_segmentation.utils.bio import BIO  # noqa: E402
 
 # upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2, and the names of the levels
 from metrics import (BIO_2026_TO_OURS, DECODERS, LEVELS,  # noqa: E402
-                     choose_decoder, frame_f1,
-                     frame_f1_micro, global_iou, mf1s_from_counts,
-                     segment_counts, segment_percentage)
+                     choose_decoder, frame_scores, mf1s_from_counts,
+                     segment_scores)
 
 from experiments.masked_model import (masked_encode, masked_forward,  # noqa: E402
                                       use_masked_batchnorm)
@@ -292,13 +291,12 @@ class ValidationMetricsModel(PoseTaggingModel):
                     bucket["confusion"] = pair if bucket["confusion"] is None \
                         else bucket["confusion"] + pair
                     # labels=None matches score.py: average over present classes
-                    bucket["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))
-                    bucket["frame_f1_micro"].append(
-                        frame_f1_micro(pred_bio, gold_bio, labels=None))
-                    bucket["iou"].append(global_iou(pred_segments, gold_segments, num_frames))
-                    bucket["percentage"].append(
-                        segment_percentage(pred_segments, gold_segments))
-                    counts = segment_counts(pred_segments, gold_segments)
+                    for key, value in frame_scores(pred_bio, gold_bio, labels=None).items():
+                        bucket[key].append(value)
+                    scored = segment_scores(pred_segments, gold_segments, num_frames)
+                    bucket["iou"].append(scored["iou"])
+                    bucket["percentage"].append(scored["percentage"])
+                    counts = scored["mf1s_counts"]
                     bucket["counts"] = counts if bucket["counts"] is None \
                         else bucket["counts"] + counts
 
@@ -312,11 +310,11 @@ class ValidationMetricsModel(PoseTaggingModel):
                             continue
                         other = bucket["others"].setdefault(
                             name, {"iou": [], "percentage": [], "counts": None})
-                        segments = decoder.decode(pred_bio)
-                        other["iou"].append(global_iou(segments, gold_segments, num_frames))
-                        other["percentage"].append(
-                            segment_percentage(segments, gold_segments))
-                        counts = segment_counts(segments, gold_segments)
+                        scored = segment_scores(decoder.decode(pred_bio), gold_segments,
+                                                num_frames)
+                        other["iou"].append(scored["iou"])
+                        other["percentage"].append(scored["percentage"])
+                        counts = scored["mf1s_counts"]
                         other["counts"] = counts if other["counts"] is None \
                             else other["counts"] + counts
 

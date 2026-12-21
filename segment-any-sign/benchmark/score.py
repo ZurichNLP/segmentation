@@ -62,9 +62,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
 
 from metrics import LEVELS as LEVEL_NAMES
-from metrics import (aggregate, decoder_names, frame_f1,  # noqa: E402
-                     frame_f1_micro, get_decoder, global_iou, mf1s_from_counts,
-                     on_time_grid, segment_counts, segment_percentage)
+from metrics import (aggregate, decoder_names, frame_scores,  # noqa: E402
+                     get_decoder, mf1s_from_counts, on_time_grid, segment_scores)
 
 LEVELS = tuple(LEVEL_NAMES.values())  # ours: sign, phrase
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
@@ -123,13 +122,10 @@ def score_clip(clip: dict, level: str, decoder=None) -> dict:
     # label set and so averaged only over classes present. A clip with no
     # annotation, predicted empty, scores 1.0 rather than 0.33 — worth 0.12 on
     # the DGS test mean.
-    result = {"frame_f1": frame_f1(pred_bio, gold_bio, labels=None),
-              "frame_f1_micro": frame_f1_micro(pred_bio, gold_bio, labels=None)}
+    result = frame_scores(pred_bio, gold_bio, labels=None)
 
     pred, gold, length = on_time_grid(pred, clip["fps"], clip["gold_ms"].get(level, []))
-    result["iou"] = global_iou(pred, gold, length)
-    result["percentage"] = segment_percentage(pred, gold)
-    result["mf1s_counts"] = segment_counts(pred, gold)
+    result.update(segment_scores(pred, gold, length))
     result["mf1s"] = mf1s_from_counts(result["mf1s_counts"])
     return result
 
