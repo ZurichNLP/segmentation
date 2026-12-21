@@ -62,7 +62,7 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     model = load_checkpoint(str(checkpoint), device=device)
     decoder = choose_decoder(decode, model.stored_decode)
 
-    specs = list(yt.clip_specs("dev", dev_filter=dev_filter))[:limit]
+    specs = list(yt.clip_specs("validation", dev_filter=dev_filter))[:limit]
     pooled = {"frame_f1": [], "frame_f1_micro": [], "iou": [], "percentage": []}
     counts = None
     skipped = 0

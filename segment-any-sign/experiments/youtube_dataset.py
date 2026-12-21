@@ -73,8 +73,7 @@ class YouTube25Dataset(ProjectDataset):
 
         self._init_split_tracking()
         self.items = []
-        name = "dev" if split in (Split.DEV, "dev", "validation") else "train"
-        for spec in yt.clip_specs(name, per_language=per_language,
+        for spec in yt.clip_specs(self.loader_split(split), per_language=per_language,
                                   dev_filter=dev_filter):
             if limit is not None and len(self.items) >= limit:
                 break

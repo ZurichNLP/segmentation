@@ -276,10 +276,10 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
 
     if dataset == "youtube_25":
         from datasets.youtube_sl25 import load as source
-        specs = list(source.clip_specs("dev"))[:clips]
+        specs = list(source.clip_specs("validation"))[:clips]
     else:
         from datasets.public_dgs_corpus import load as source
-        specs = list(source.clip_specs_native("dev"))[:clips]
+        specs = list(source.clip_specs_native("validation"))[:clips]
 
     records = []
     for spec in specs:

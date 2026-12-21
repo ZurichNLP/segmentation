@@ -105,7 +105,7 @@ def test_dgs_clip_specs_without_the_key_names_it():
     from datasets.public_dgs_corpus import load as dgs_data
 
     # a generator: the folder is asked for when the first clip is, not before
-    specs = dgs_data.clip_specs_native("dev")
+    specs = dgs_data.clip_specs_native("validation")
     assert DGS_DOWNLOADS in message_of(next, specs)
 
 
@@ -246,15 +246,15 @@ def test_youtube_clip_specs_are_what_the_files_say(youtube, tmp_path):
 
 
 @needs("pose_format")
-def test_youtube_train_and_dev_split_the_videos(youtube):
+def test_youtube_train_and_validation_split_the_videos(youtube):
     from datasets.youtube_sl25 import load as yt
 
     def ids(split):
         return [spec["id"] for spec in yt.clip_specs(split, per_language=1)]
 
-    # one dev video per sign language: two languages, three videos
-    assert len(ids("dev")) == 2 and len(ids("train")) == 1
-    assert sorted(ids("dev") + ids("train")) == ids("all") == ["vid_a", "vid_b", "vid_c"]
+    # one validation video per sign language: two languages, three videos
+    assert len(ids("validation")) == 2 and len(ids("train")) == 1
+    assert sorted(ids("validation") + ids("train")) == ids("all") == ["vid_a", "vid_b", "vid_c"]
 
 
 def test_youtube_loader_without_the_key_names_it():

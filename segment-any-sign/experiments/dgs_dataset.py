@@ -85,7 +85,7 @@ class DGSCorpusDataset(ProjectDataset):
 
         # clip_specs_native reads only .pose headers, so building the item list
         # stays cheap even though the bodies are 50fps
-        for spec in dgs_data.clip_specs_native(str(split), backup, splits_path):
+        for spec in dgs_data.clip_specs_native(self.loader_split(split), backup, splits_path):
             # `limit` keeps the first N *annotated* clips of the split — enough to
             # exercise the whole path in seconds. Deterministic, so a limited run
             # is reproducible; never use one for a reported number.

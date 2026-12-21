@@ -35,7 +35,13 @@ PAPER_COUNTS = {"train": (296, 583), "dev": (6, 12), "test": (9, 17)}
 
 
 def split_stats(split: str, phrase: str = "glosses") -> dict:
-    """Per-split counts, durations and segment statistics. Reads headers only."""
+    """Per-split counts, durations and segment statistics. Reads headers only.
+
+    `split` is upstream's name, as the report keys are (`dev`); the loader is asked for
+    it under its own name (`LOADER_SPLITS`).
+    """
+    from experiments.dataset_adapter import LOADER_SPLITS
+
     docs, videos = set(), 0
     unannotated, frames, seconds = 0, 0, 0.0
     fps_seen: Counter = Counter()
@@ -43,7 +49,7 @@ def split_stats(split: str, phrase: str = "glosses") -> dict:
     sign_dur, phrase_dur = [], []
     problems: list[str] = []
 
-    for spec in dgs_data.clip_specs_native(split):
+    for spec in dgs_data.clip_specs_native(LOADER_SPLITS[split]):
         videos += 1
         docs.add(dgs_data.document_id(spec["id"].rsplit("_", 1)[0]))
         frames += spec["total_frames"]

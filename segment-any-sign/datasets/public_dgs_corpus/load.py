@@ -334,8 +334,11 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
 
     Keys: `id`, `pose_path`, `fps`, `total_frames`, `sentences` (as in
     `iter_clips`, seconds). Same filters and split file as `iter_clips_native`,
-    so train/dev/test here and the benchmark's clips are one and the same.
+    so train/validation/test here and the benchmark's clips are one and the same.
+    Any other split name raises, `dev` too.
     """
+    if split not in ("train", "validation", "test"):
+        raise ValueError(f"unknown split {split!r}: train, validation or test")
     import json
 
     from sign_language_segmentation.datasets.dgs.utils import get_elan_sentences
@@ -344,16 +347,14 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
     splits = _splits(splits_path)
     dev_ids = {document_id(i) for i in splits["dev"]}
     test_ids = {document_id(i) for i in splits["test"]}
-    if split in ("dev", "validation"):
+    if split == "validation":
         wanted, excluded = dev_ids, set()
     elif split == "test":
         wanted, excluded = test_ids, set()
-    elif split == "train":
-        # everything the split file does not name — matching how the 2026
+    else:
+        # train: everything the split file does not name — matching how the 2026
         # loader derives its train set
         wanted, excluded = None, dev_ids | test_ids
-    else:
-        raise ValueError(f"unknown split {split!r}")
 
     cache_path = CACHE / "dgs_pose_meta.json"
     try:

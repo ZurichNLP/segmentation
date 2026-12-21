@@ -23,7 +23,8 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
     trick moves a frame against its label; any other item is upstream's.
 
 `to_ms` turns the spans of the project's loaders, in seconds, into the
-milliseconds upstream takes.
+milliseconds upstream takes, and `LOADER_SPLITS` upstream's split names (`train`,
+`dev`, `test`) into those every loader takes (`train`, `validation`, `test`).
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ import torch
 
 from sign_language_segmentation.datasets.common import BaseSegmentationDataset
 from sign_language_segmentation.utils.bio import BIO
+
+#: upstream's split names (`Split`) -> the names every loader of `datasets/` takes
+LOADER_SPLITS = {"train": "train", "dev": "validation", "test": "test"}
 
 
 class ProjectDataset(BaseSegmentationDataset):
@@ -73,6 +77,11 @@ class ProjectDataset(BaseSegmentationDataset):
         from datasets import BENCHMARK
 
         return "benchmark" if cls.dataset_name in BENCHMARK else None
+
+    @staticmethod
+    def loader_split(split) -> str:
+        """The loaders' name of upstream's split `split`, a `Split` or its value."""
+        return LOADER_SPLITS[str(split)]
 
     def __getitem__(self, idx: int) -> dict:
         from experiments.fps_augment import load_item, uses_ours

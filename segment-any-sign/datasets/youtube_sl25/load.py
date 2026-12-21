@@ -226,24 +226,30 @@ def clip_specs(split: str = "train", per_language: int = DEV_PER_LANGUAGE,
     Same shape as the DGS loader, so one dataset adapter serves both. `sentences`
     carry empty `glosses`: there is no sign-level supervision here.
 
-    `dev_filter` keeps only the dev videos whose subtitle timings survive
+    `split` is `train`, `validation` (the held-out videos, `dev_ids`) or `all`,
+    every video; the corpus has no test split, and any other name raises.
+
+    `dev_filter` keeps only the validation videos whose subtitle timings survive
     `DEV_FILTER` — 82 of the 167, over 46 of the 56 sign languages. Off by
     default: checkpoints are selected on the raw set, and the filtered one is
     reported beside it for information.
     """
+    if split not in ("train", "validation", "all"):
+        raise ValueError(f"YouTube-SL-25 has the splits train and validation (and all, "
+                         f"every video), not {split!r}")
     index = video_index()
     meta = _pose_meta(index, rebuild=rebuild_cache)
     all_cues = _cues(index, rebuild=rebuild_cache)
     held_out = dev_ids(index, per_language)
     # Only the dev set is ever filtered, and only on request: an unreliable label
     # is still worth learning from at this scale.
-    keep = dev_keep(per_language) if (split == "dev" and dev_filter) else None
+    keep = dev_keep(per_language) if (split == "validation" and dev_filter) else None
 
     for vid, files in index.items():
         info = meta.get(vid)
         if info is None:                          # unreadable pose
             continue
-        if split != "all" and (vid in held_out) != (split == "dev"):
+        if split != "all" and (vid in held_out) != (split == "validation"):
             continue
         if keep is not None and vid not in keep:
             continue
