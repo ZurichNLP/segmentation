@@ -137,3 +137,27 @@ def test_validation_in_frames_equals_score_in_time_where_frames_are_milliseconds
         expected = score_clip(clip, level, get_decoder(name))
         for key in ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s"):
             assert logged[f"validation_{level}_{key}"] == expected[key], (level, key)
+
+
+@needs(*UPSTREAM)
+@pytest.mark.parametrize("velocity", [False, True])
+def test_the_input_of_training_is_the_input_of_inference(velocity):
+    """A validation item's pose and times are what `predict_2026.prepare` gives a model.
+
+    The item is upstream's, read through an adapter with `fps_aug` off, as at
+    validation; `prepare` is the input of every prediction script. Values and dtype.
+    """
+    import numpy as np
+    from benchmark.predict_2026 import prepare
+    from pose_format import Pose
+
+    adapter = example_adapter(("sign", "sentence"), split="dev")
+    adapter.velocity = velocity
+    item = adapter[0]
+    fps, _ = example_pose_header()
+    pose, times = prepare(Pose.read(EXAMPLE_POSE.read_bytes()), fps, velocity=velocity)
+
+    assert pose.shape[-1] == (6 if velocity else 3)
+    for training, inference in ((item["pose"].numpy(), pose), (item["timestamps"].numpy(), times)):
+        assert training.dtype == inference.dtype
+        assert np.array_equal(training, inference)
