@@ -77,7 +77,7 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
             skipped += 1
             continue
 
-        gold = gold_labels(spec["sentences"], times)
+        gold = gold_labels(spec["spans"]["phrase"], times)
         gold_segments = bio_labels_to_segments(
             torch.from_numpy(gold.astype(np.int64)))
         if not gold_segments:

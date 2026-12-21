@@ -221,10 +221,11 @@ def dev_ids(index: dict, per_language: int = DEV_PER_LANGUAGE) -> set[str]:
 
 def clip_specs(split: str = "train", per_language: int = DEV_PER_LANGUAGE,
                rebuild_cache: bool = False, dev_filter: bool = False):
-    """Yield clip metadata: `id`, `pose_path`, `fps`, `total_frames`, `sentences`.
+    """Yield clip metadata: `id`, `pose_path`, `fps`, `total_frames`, `spans`.
 
-    Same shape as the DGS loader, so one dataset adapter serves both. `sentences`
-    carry empty `glosses`: there is no sign-level supervision here.
+    The shape every loader gives: `spans` holds the sign and the phrase spans, in
+    seconds. The subtitle cues are the phrases, and there are no sign spans: there
+    is no sign-level supervision here.
 
     `split` is `train`, `validation` (the held-out videos, `dev_ids`) or `all`,
     every video; the corpus has no test split, and any other name raises.
@@ -253,12 +254,12 @@ def clip_specs(split: str = "train", per_language: int = DEV_PER_LANGUAGE,
             continue
         if keep is not None and vid not in keep:
             continue
-        cues = [{"start_time": a / 1000, "end_time": b / 1000, "glosses": []}
+        cues = [{"start_time": a / 1000, "end_time": b / 1000}
                 for a, b in all_cues.get(vid, [])]
         if not cues:
             continue
         yield {"id": vid, "pose_path": files["pose"], "fps": info["fps"],
-               "total_frames": info["total_frames"], "sentences": cues}
+               "total_frames": info["total_frames"], "spans": {"sign": [], "phrase": cues}}
 
 
 # -- dev-set quality: are a video's subtitle timings worth evaluating on? ------

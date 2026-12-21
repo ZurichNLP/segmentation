@@ -279,7 +279,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
         specs = list(source.clip_specs("validation"))[:clips]
     else:
         from datasets.public_dgs_corpus import load as source
-        specs = list(source.clip_specs_native("validation"))[:clips]
+        specs = list(source.clip_specs("validation", phrase=phrase))[:clips]
 
     records = []
     for spec in specs:
@@ -291,11 +291,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
             print(f"  skipping {spec['id']}: {type(error).__name__}: {error}")
             continue
 
-        if dataset == "youtube_25":
-            spans = {"phrase": spec["sentences"], "sign": []}
-        else:
-            spans = source.sign_phrase_spans(spec["sentences"], phrase=phrase)
-
+        spans = spec["spans"]
         fps = spec["fps"]
         record = {"id": spec["id"], "fps": fps, "frames": total, "units": "seconds",
                   # kept for the detail view, which renders a skeleton when the

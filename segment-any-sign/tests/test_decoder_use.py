@@ -1046,7 +1046,7 @@ class PredictsByHand:
 
 @pytest.fixture
 def youtube_clip(tmp_path, monkeypatch):
-    """One YouTube dev clip of nine frames at 50 fps whose gold phrase is frames 4 to 5."""
+    """One YouTube validation clip of nine frames at 50 fps whose gold phrase is frames 4 to 5."""
     import types
 
     import numpy as np
@@ -1058,7 +1058,7 @@ def youtube_clip(tmp_path, monkeypatch):
     pose_path = tmp_path / "by_hand.pose"
     pose_path.write_bytes(b"")
     spec = {"id": "by_hand", "fps": 50.0, "pose_path": str(pose_path),
-            "sentences": [{"start_time": 0.07, "end_time": 0.11}]}
+            "spans": {"sign": [], "phrase": [{"start_time": 0.07, "end_time": 0.11}]}}
     monkeypatch.setattr(youtube, "clip_specs", lambda split, **options: iter([spec]))
     # the pose is not read: nine empty frames of 50 joints
     empty = types.SimpleNamespace(body=types.SimpleNamespace(

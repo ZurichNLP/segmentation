@@ -83,15 +83,15 @@ class DGSCorpusDataset(ProjectDataset):
         self._init_split_tracking()
         self.items = []
 
-        # clip_specs_native reads only .pose headers, so building the item list
+        # clip_specs reads only .pose headers, so building the item list
         # stays cheap even though the bodies are 50fps
-        for spec in dgs_data.clip_specs_native(self.loader_split(split), backup, splits_path):
+        for spec in dgs_data.clip_specs(self.loader_split(split), phrase, backup, splits_path):
             # `limit` keeps the first N *annotated* clips of the split — enough to
             # exercise the whole path in seconds. Deterministic, so a limited run
             # is reproducible; never use one for a reported number.
             if limit is not None and len(self.items) >= limit:
                 break
-            spans = dgs_data.sign_phrase_spans(spec["sentences"], phrase=phrase)
+            spans = spec["spans"]
             if limit is not None and not spans["sign"]:
                 continue
             self._track_and_filter(spec["id"], split, {

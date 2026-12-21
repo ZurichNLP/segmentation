@@ -6,6 +6,8 @@ A corpus used by the benchmark also gets a `load.py`: **one clip list, one set o
 
 Every function of a `load.py` that takes a split takes the same names, `train`, `validation` and `test`, those of the splits its corpus has, and raises on any other: the Public DGS Corpus has all three, YouTube-SL-25 `train` and `validation` (and `all`, every video), SignSuisse `validation` and `test`. Upstream's training code calls the validation split `dev`; the adapters of [`../experiments/`](../experiments/) translate its names through one table, `LOADER_SPLITS` of `dataset_adapter.py`.
 
+Every loader gives the clips of a split in one shape, `clip_specs(split, ...)`, without decoding a pose: `id`, `pose_path`, `fps`, and `spans`, `{"sign": [...], "phrase": [...]}`, each span `{"start_time", "end_time"}` in seconds; plus `total_frames` where the loader reads it cheaply (the Public DGS Corpus and YouTube-SL-25, from their header caches; SignSuisse names its pose file without reading it), and `group` where the corpus has one (the SignSuisse annotator). YouTube-SL-25 has no sign spans: its subtitle cues are the phrases. The Public DGS Corpus takes the definition of a phrase too (`phrase`, see `sign_phrase_spans`).
+
 The benchmark needs **per-sign boundaries** and **poses**. The Public DGS Corpus and SignSuisse have both today; every other corpus is missing exactly one thing.
 
 | dataset | language | sign-level gold | poses | status |

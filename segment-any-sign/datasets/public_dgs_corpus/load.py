@@ -20,9 +20,10 @@ Three entry points, split by how much processing the caller wants:
     of `sign_phrase_spans`, **in seconds**, stopping before any model-specific
     preprocessing. The 2026 script enters through it; it reads the 50fps
     originals (`iter_clips_native`) or the TFDS build (`iter_clips`).
-  * `clip_specs_native()` yields each clip's pose file, frame rate, frame count
-    and sentences without decoding a pose, for training, which reads its windows
-    itself.
+  * `clip_specs()` yields each clip's pose file, frame rate, frame count and the
+    sign and phrase spans of `sign_phrase_spans` without decoding a pose, in the
+    shape every loader gives, for training, which reads its windows itself.
+    `clip_specs_native()` gives the same clips with their sentences.
 
 Gold spans stay in seconds here on purpose. Each model converts them to frames
 using its own protocol — v2023 floors both bounds, the 2026 code walks frame
@@ -406,6 +407,20 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
     if len(cache) != cache_size:
         CACHE.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(cache))
+
+
+def clip_specs(split: str, phrase: str, backup: str | None = None,
+               splits_path: str | None = None):
+    """Yield the clips of a split in the shape every loader gives, without decoding a pose.
+
+    Keys: `id`, `pose_path`, `fps`, `total_frames`, and `spans`, the sign and phrase
+    spans of `sign_phrase_spans(sentences, phrase)`, in seconds. The clips, their
+    order and the split names are those of `clip_specs_native`.
+    """
+    for spec in clip_specs_native(split, backup, splits_path):
+        yield {"id": spec["id"], "pose_path": spec["pose_path"], "fps": spec["fps"],
+               "total_frames": spec["total_frames"],
+               "spans": sign_phrase_spans(spec["sentences"], phrase=phrase)}
 
 
 def iter_clips_native(split: str = "test", backup: str | None = None,

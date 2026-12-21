@@ -83,7 +83,7 @@ class YouTube25Dataset(ProjectDataset):
                 "fps": spec["fps"],
                 "total_frames": spec["total_frames"],
                 "glosses": [],      # no sign supervision: UNK, see `levels`
-                "sentences": to_ms(spec["sentences"]),
+                "sentences": to_ms(spec["spans"]["phrase"]),
             })
             self._all_split_ids[split].append(spec["id"])
 
