@@ -68,11 +68,13 @@ def _seconds(hours: str, minutes: str, secs: str, millis: str) -> float:
 
 
 def parse_vtt(path: str) -> list[dict]:
-    """Cue spans in seconds, sorted. Text is ignored — only timings are labels.
+    """Cue spans in seconds, sorted, each with its text on one line.
 
-    Empty cues and pure sound markers (`[Music]`, `♪ ... ♪`) are dropped: they
-    mark audio events, not signing, and are about 1.3% of cues. Nothing else is
-    filtered.
+    Only the timings are labels: the cue cache keeps them alone (`_cues`), and the
+    text is for the figures (`plot_segmentation.cue_texts`). Empty cues and pure
+    sound markers (`[Music]`, `♪ ... ♪`) are dropped: they mark audio events, not
+    signing, and are about 1.3% of cues. A cue kept ends after it starts. Nothing
+    else is filtered. An unreadable file has no cues.
     """
     try:
         text = Path(path).read_text(errors="ignore")
@@ -90,7 +92,8 @@ def parse_vtt(path: str) -> list[dict]:
         start = _seconds(*match.groups()[:4])
         end = _seconds(*match.groups()[4:])
         if end > start:
-            cues.append({"start_time": start, "end_time": end, "glosses": []})
+            cues.append({"start_time": start, "end_time": end, "glosses": [],
+                         "text": " ".join(body.split())})
     cues.sort(key=lambda c: c["start_time"])
     return cues
 

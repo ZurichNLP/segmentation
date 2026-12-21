@@ -588,34 +588,21 @@ def draw_keyframes(axis, items, start: float, end: float) -> None:
 
 
 def cue_texts(dataset: str, clip_id: str) -> list:
-    """Subtitle text with timings, for labelling gold spans.
+    """Subtitle text with timings, for labelling gold spans: `(start, end, text)`.
 
-    YouTube only. `datasets/youtube_sl25/load.py` deliberately drops the text
-    when caching cues — the model never sees it — so it is re-parsed here, for
-    one clip at a time, purely for the figure. The DGS loader carries no
-    German text at all, so its spans go unlabelled.
+    YouTube only. `datasets/youtube_sl25/load.py` keeps no text when it caches the
+    cues — the model never sees it — so the subtitle file of the clip is parsed
+    again here (`parse_vtt`), one clip at a time, purely for the figure. The DGS
+    loader carries no German text at all, so its spans go unlabelled.
     """
     if dataset != "youtube_25":
         return []
-    import re
-
     from datasets.youtube_sl25 import load as yt
 
     path = yt.video_index().get(clip_id, {}).get("subtitle")
     if not path:
         return []
-    out = []
-    for block in Path(path).read_text(errors="ignore").split("\n\n"):
-        match = yt._TIMESTAMP.search(block)
-        if not match:
-            continue
-        body = block[match.end():].strip()
-        if not body or re.match(r"^\s*[\[(♪]", body):
-            continue
-        out.append((yt._seconds(*match.groups()[:4]),
-                    yt._seconds(*match.groups()[4:]),
-                    " ".join(body.split())))
-    return out
+    return [(cue["start_time"], cue["end_time"], cue["text"]) for cue in yt.parse_vtt(path)]
 
 
 def pick_window(record, level: str, frames: int) -> tuple:
