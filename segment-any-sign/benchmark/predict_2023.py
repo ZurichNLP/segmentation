@@ -74,7 +74,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import paths
 from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import whole_ms
+from metrics import LEVELS, whole_ms
 
 CACHE = dgs_data.CACHE
 
@@ -91,8 +91,6 @@ FPS = 25
 # regardless of checkpoint; for E4s the grid rates it worse, so it is not used here.
 DEFAULT_SIGN = (60.0, 50.0)
 DEFAULT_PHRASE = (80.0, 80.0)
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # their name -> ours
 
 
 def rle(values) -> list[list[int]]:

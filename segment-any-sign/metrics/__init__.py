@@ -10,6 +10,7 @@ from metrics.decoders import (
     decoder_names,
     get_decoder,
 )
+from metrics.labels import BIO_2026_TO_OURS, LEVELS
 from metrics.segmentation import (
     MF1S_THRESHOLDS,
     aggregate,
@@ -30,7 +31,9 @@ from metrics.segmentation import (
 )
 
 __all__ = [
+    "BIO_2026_TO_OURS",
     "DECODERS",
+    "LEVELS",
     "MF1S_THRESHOLDS",
     "BHonouring",
     "BIgnoring",

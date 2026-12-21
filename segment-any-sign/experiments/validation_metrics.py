@@ -83,22 +83,18 @@ from sign_language_segmentation.metrics import bio_labels_to_segments  # noqa: E
 from sign_language_segmentation.model.model import PoseTaggingModel  # noqa: E402
 from sign_language_segmentation.utils.bio import BIO  # noqa: E402
 
-from metrics import (DECODERS, choose_decoder, frame_f1,  # noqa: E402
+# upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2, and the names of the levels
+from metrics import (BIO_2026_TO_OURS, DECODERS, LEVELS,  # noqa: E402
+                     choose_decoder, frame_f1,
                      frame_f1_micro, global_iou, mf1s_from_counts,
                      segment_counts, segment_percentage)
 
 from experiments.masked_model import (masked_encode, masked_forward,  # noqa: E402
                                       use_masked_batchnorm)
 
-# upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2
-TO_OURS = {1: 0, 2: 1, 3: 2}
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # upstream name -> ours
-
-
 def _remap(labels: torch.Tensor) -> torch.Tensor:
     out = torch.zeros_like(labels)
-    for src, dst in TO_OURS.items():
+    for src, dst in BIO_2026_TO_OURS.items():
         out[labels == src] = dst
     return out
 

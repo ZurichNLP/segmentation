@@ -61,11 +61,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
+from metrics import LEVELS as LEVEL_NAMES
 from metrics import (aggregate, decoder_names, frame_f1,  # noqa: E402
                      frame_f1_micro, get_decoder, global_iou, mf1s_from_counts,
                      on_time_grid, segment_counts, segment_percentage)
 
-LEVELS = ("sign", "phrase")
+LEVELS = tuple(LEVEL_NAMES.values())  # ours: sign, phrase
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
 HEADERS = {"frame_f1": "F1-ma", "frame_f1_micro": "F1-mi", "iou": "IoU",
            "percentage": "%", "mf1s": "mF1S"}  # the header of each column

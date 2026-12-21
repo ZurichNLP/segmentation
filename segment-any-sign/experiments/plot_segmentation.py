@@ -24,8 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}
+from metrics import LEVELS
 
 #: the validation sets whose clips this script reads, and so the only ones it draws;
 #: train.py draws the figures of a run for these (`figure_sets`)
@@ -271,10 +270,9 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     import torch
     from pose_format import Pose
 
-    from metrics import DECODERS, choose_decoder
+    from metrics import BIO_2026_TO_OURS, DECODERS, choose_decoder
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import (BIO,
-                                                      create_bio_from_times)
+    from sign_language_segmentation.utils.bio import create_bio_from_times
 
     if isinstance(model, (str, Path)):
         checkpoint = Path(model)
@@ -285,8 +283,6 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     else:
         stored = getattr(getattr(model, "decoder", None), "name", None)
     decoder = choose_decoder(decode, stored)
-    # upstream's ids to ours, the labels every decoder takes; UNK becomes O
-    to_ours = {BIO["O"]: 0, BIO["B"]: 1, BIO["I"]: 2}
     velocity = tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
     if not quiet:
         print(f"velocity   {'on' if velocity else 'off'}")
@@ -332,7 +328,8 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
             record["gold"][ours] = _to_seconds(
                 [(s["start"], s["end"] + 1) for s in bio_labels_to_segments(
                     torch.from_numpy(gold.astype("int64")))], fps)
-            labels = [to_ours.get(int(value), 0) for value in bios[upstream]]
+            # upstream's ids to ours, the labels every decoder takes; UNK becomes O
+            labels = [BIO_2026_TO_OURS.get(int(value), 0) for value in bios[upstream]]
             record["pred"][ours] = _to_seconds(_spans(decoder, labels), fps)
             # the same labels as the shipped model is decoded: counted in the
             # summary below, and not drawn

@@ -76,6 +76,8 @@ So a model that predicts the frames of each gold span scores exactly 1.0 when ev
 
 A segment is `{"start": int, "end": int}` in **frames**, both bounds **inclusive** (length `end - start + 1`); on the grid of `on_time_grid` the same functions take units of `1/D` ms instead. BIO labels are `0 = O`, `1 = B`, `2 = I`. Out-of-range segments are clipped, not rejected.
 
+Upstream's 2026 model labels a frame `UNK 0, O 1, B 2, I 3` and calls the phrase level `sentence`. [`labels.py`](labels.py) holds the two tables that turn its labels and level names into ours, `BIO_2026_TO_OURS` and `LEVELS`, and every script that reads that model's output imports them from there.
+
 | edge case | behaviour |
 |---|---|
 | no gold, no prediction | iou 1.0, percentage 1.0, mf1s 1.0 |

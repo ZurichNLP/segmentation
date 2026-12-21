@@ -52,14 +52,15 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     from pose_format import Pose
 
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import BIO, create_bio_from_times
+    from sign_language_segmentation.utils.bio import create_bio_from_times
     from sign_language_segmentation.utils.pose import (compute_velocity,
                                                        preprocess_pose)
 
     from benchmark.predict_2026 import load_checkpoint
     from datasets.youtube_sl25 import load as yt
-    from metrics import (choose_decoder, frame_f1, frame_f1_micro, global_iou,
-                         mf1s_from_counts, segment_counts, segment_percentage)
+    from metrics import (BIO_2026_TO_OURS, choose_decoder, frame_f1,
+                         frame_f1_micro, global_iou, mf1s_from_counts,
+                         segment_counts, segment_percentage)
 
     model = load_checkpoint(str(checkpoint), device=device)
     decoder = choose_decoder(decode, model.stored_decode)
@@ -98,9 +99,8 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
 
         predicted = log_probs[level][0].cpu().float().numpy().argmax(axis=1)
         # upstream ids to ours, the convention every metric and decoder expects
-        remap = {BIO["O"]: 0, BIO["B"]: 1, BIO["I"]: 2}
-        gold_bio = np.array([remap.get(int(v), 0) for v in gold])
-        pred_bio = np.array([remap.get(int(v), 0) for v in predicted])
+        gold_bio = np.array([BIO_2026_TO_OURS.get(int(v), 0) for v in gold])
+        pred_bio = np.array([BIO_2026_TO_OURS.get(int(v), 0) for v in predicted])
         pred_segments = decoder.decode(pred_bio)
 
         pooled["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))

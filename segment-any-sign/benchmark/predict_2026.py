@@ -108,13 +108,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 
-# upstream 2026 ids -> ours. UNK has no counterpart; it only appears as batch
-# padding, which cannot happen at batch size 1.
-BIO_2026_TO_OURS = {1: 0, 2: 1, 3: 2}
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # their name -> ours
+# upstream's ids and level names -> ours (metrics/labels.py). UNK only appears as
+# batch padding, which cannot happen at batch size 1.
+from metrics import BIO_2026_TO_OURS, LEVELS, choose_decoder, decoder_names, whole_ms  # noqa: E402
 
 #: The options of the DGS clips, with their defaults: what `benchmark_clips` of the
 #: DGS loader takes beside the split. Another dataset refuses them.
