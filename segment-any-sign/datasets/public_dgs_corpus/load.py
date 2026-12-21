@@ -66,7 +66,9 @@ NATIVE_FPS = 50
 
 COMPONENTS = ["POSE_LANDMARKS", "LEFT_HAND_LANDMARKS", "RIGHT_HAND_LANDMARKS"]
 
-# Documents excluded by v2023 `data.py`, unchanged by the 2026 code.
+# Documents excluded by v2023 `data.py`, unchanged by the 2026 code. One list for both
+# routes; a test requires it to be upstream's `EXCLUDED_IDS`, which the TFDS route cannot
+# import (upstream's package does not import in sas2023).
 EXCLUDED_IDS = ["1289910", "1245887", "1289868", "1246064", "1584617"]
 
 # Clips whose pose contradicts its annotation. `1177918_b` holds exactly half the
@@ -147,6 +149,27 @@ def stub_mediapipe() -> None:
     sys.modules.setdefault("mediapipe.solutions.holistic", holistic)
 
 
+def _is_joke(cmdi_path: str) -> bool:
+    """Whether the CMDI metadata of a document tags it as a joke, which both routes leave
+    out, as v2023 left it out."""
+    with open(cmdi_path) as f:
+        return "<cmdp:Task>Joke</cmdp:Task>" in f.read()
+
+
+def _signer_sentences(sentences, person: str) -> list[dict]:
+    """The sentences of one signer, `a` or `b`, that have glosses, in seconds.
+
+    `sentences` as `get_elan_sentences` gives them (v2023's or upstream's): each with its
+    participant and its bounds and glosses in milliseconds. A sentence without glosses
+    is left out, as both models' loaders leave it out.
+    """
+    return [{"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
+             "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
+                         for g in s["glosses"]]}
+            for s in sentences
+            if s["participant"].lower() == person and len(s["glosses"]) > 0]
+
+
 def _downloads(backup: str | None) -> str:
     """The download archive: the folder given, or the one of the paths file."""
     return str(paths.data("public_dgs_corpus.downloads")) if backup is None else backup
@@ -188,8 +211,7 @@ def vendored(backup: str | None = None):
             return True
         if tf_datum["id"].numpy().decode("utf-8") in EXCLUDED_IDS:
             return False
-        with open(local(tf_datum["paths"]["cmdi"].numpy().decode("utf-8"), backup)) as f:
-            return "<cmdp:Task>Joke</cmdp:Task>" not in f.read()
+        return not _is_joke(local(tf_datum["paths"]["cmdi"].numpy().decode("utf-8"), backup))
 
     v2023.filter_dataset = filter_dataset
     v2023._redirected = True
@@ -228,15 +250,8 @@ def iter_clips(split: str = "test", fps: int = AVAILABLE_FPS,
         for person in ("a", "b"):
             if len(poses[person].body.data) == 0:
                 continue
-            person_sentences = [
-                {"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
-                 "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
-                             for g in s["glosses"]]}
-                for s in sentences
-                if s["participant"].lower() == person and len(s["glosses"]) > 0
-            ]
             yield {"id": f"{datum['id']}_{person}", "pose": poses[person],
-                   "fps": fps, "sentences": person_sentences}
+                   "fps": fps, "sentences": _signer_sentences(sentences, person)}
 
 
 def sign_phrase_spans(sentences, phrase: str = "sentence") -> dict:
@@ -399,11 +414,8 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
         if wanted is not None and doc_id not in wanted:
             continue
         cmdi_path = index["cmdi"].get(session)
-        if cmdi_path is None:
+        if cmdi_path is None or _is_joke(cmdi_path):
             continue
-        with open(cmdi_path) as f:
-            if "<cmdp:Task>Joke</cmdp:Task>" in f.read():
-                continue
 
         sentences = list(get_elan_sentences(index["eaf"][session]))
 
@@ -411,13 +423,7 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
             pose_path = index["pose"].get(f"{session}_{person}")
             if pose_path is None:
                 continue
-            person_sentences = [
-                {"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
-                 "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
-                             for g in s["glosses"]]}
-                for s in sentences
-                if s["participant"].lower() == person and len(s["glosses"]) > 0
-            ]
+            person_sentences = _signer_sentences(sentences, person)
             clip_id = _clip_id(session, person, sessions_per_doc)
             if clip_id in DEFECTIVE_CLIPS:
                 continue
