@@ -147,7 +147,7 @@ def main() -> None:
 
     from benchmark.prediction_file import decoder_named, run_file_name
     from benchmark.score import score_file
-    from experiments.plot_segmentation import newest_checkpoint
+    from experiments.checkpoints import newest_checkpoint
 
     run_dir = paths.output("dist") / args.run
     checkpoint = newest_checkpoint(run_dir, "best")

@@ -1448,10 +1448,12 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
     """
     import subprocess
 
+    from experiments.checkpoints import checkpoints
+
     # Lightning appends -v1, -v2 rather than overwriting, so a second run with
     # the same name and date leaves the *earlier* run's best.ckpt in place.
     # Take the newest and say which, or a rerun silently evaluates the old model.
-    candidates = sorted(run_dir.glob("best*.ckpt"), key=lambda p: p.stat().st_mtime)
+    candidates = checkpoints(run_dir, "best")
     if not candidates:
         print(f"no best*.ckpt in {run_dir} — skipping test")
         return

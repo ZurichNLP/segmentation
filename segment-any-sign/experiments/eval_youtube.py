@@ -126,7 +126,7 @@ def main() -> None:
                              "add_result_row.py reads")
     args = parser.parse_args()
 
-    from experiments.plot_segmentation import newest_checkpoint
+    from experiments.checkpoints import newest_checkpoint
 
     checkpoint = newest_checkpoint(paths.output("dist") / args.run, args.which)
     sets = ["raw", "filtered"] if args.set == "both" else [args.set]

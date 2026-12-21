@@ -104,14 +104,17 @@ def reuse_note(given: str | None, records: list[dict]) -> str | None:
             f"without --reuse to decode again.")
 
 
-def newest_checkpoint(run_dir: Path, which: str = "best") -> Path:
-    """Newest matching checkpoint. Two runs sharing a directory produce
-    `best.ckpt` and `best-v1.ckpt`; picking by name alone silently scores the
-    older one."""
-    found = sorted(run_dir.glob(f"{which}*.ckpt"), key=lambda p: p.stat().st_mtime)
-    if not found:
-        raise FileNotFoundError(f"no {which}*.ckpt under {run_dir}")
-    return found[-1]
+def __getattr__(name: str):
+    """`newest_checkpoint`, of `checkpoints.py`, under the name this module has kept.
+
+    Imported when it is asked for: `checkpoints.py` imports torch and Lightning, and this
+    module imports without them (its tests that need neither run where they are missing).
+    """
+    if name == "newest_checkpoint":
+        from experiments.checkpoints import newest_checkpoint
+
+        return newest_checkpoint
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # one loader for every evaluation path, so a checkpoint that scores in the
@@ -394,6 +397,8 @@ def main() -> None:
             else:
                 print(f"ignoring stale cache {cache} (pre-seconds format)")
         if records is None:
+            from experiments.checkpoints import newest_checkpoint
+
             checkpoint = newest_checkpoint(run_dir, args.which)
             records = collect(checkpoint, dataset, args.clips, args.device,
                               phrase=args.phrase, decode=args.decode)
