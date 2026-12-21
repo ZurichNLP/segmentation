@@ -275,11 +275,12 @@ def project_parser() -> argparse.ArgumentParser:
                            "directly")
     ours.add_argument("--levels", default="auto",
                       choices=["auto", "both", "sign", "phrase"],
-                      help="which heads carry supervision. auto = phrase only "
-                           "when training on youtube_25 (subtitles are phrases "
-                           "and there is no gloss signal), both otherwise. A "
-                           "level left out gets no loss, no metrics and no "
-                           "weight in the selection metric")
+                      help="which heads carry supervision. auto = the levels "
+                           "the training datasets annotate, as their adapters "
+                           "say: phrase only for youtube_25 (subtitles are "
+                           "phrases and there is no gloss signal), both for "
+                           "dgs_corpus. A level left out gets no loss, no "
+                           "metrics and no weight in the selection metric")
     return ours
 
 
@@ -449,12 +450,16 @@ def main() -> None:
     ValidationMetricsModel.grad_log_every = mine.grad_log_every
     upstream_train.pl = _TrainerShim(upstream_train.pl, trainer_extra)
 
-    # Subtitle cues are translation units, so YouTube supervises phrases only
-    # and the sign head must be left out rather than fed empty labels.
+    # The levels the training datasets annotate, their adapters' `levels`: YouTube's
+    # subtitle cues are translation units, so it supervises phrases only, and the
+    # sign head must be left out rather than fed empty labels. With no registered
+    # training dataset, `both`: upstream refuses the name where the data is built.
     pretraining = "youtube_25" in args.datasets.split(",")
     levels = mine.levels
     if levels == "auto":
-        levels = "phrase" if pretraining else "both"
+        annotated = tuple(level for level in ("sign", "sentence")
+                          if any(level in adapter.levels for adapter in trained))
+        levels = {("sign",): "sign", ("sentence",): "phrase"}.get(annotated, "both")
     ValidationMetricsModel.levels = {"both": ("sign", "sentence"),
                                      "sign": ("sign",),
                                      "phrase": ("sentence",)}[levels]

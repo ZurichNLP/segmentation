@@ -57,6 +57,20 @@ def test_a_youtube_run_records_the_youtube_loader_and_folder(tmp_path, monkeypat
 
 @needs(*UPSTREAM)
 @pytest.mark.usefixtures("project")
+def test_levels_auto_are_the_levels_of_the_adapter_of_a_dataset_of_any_name(monkeypatch):
+    stand_in(monkeypatch, "by_hand", levels=("sentence",))
+    assert start_training(monkeypatch, "--datasets", "by_hand")["args"]["levels"] == "phrase"
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_levels_auto_of_two_datasets_are_the_union_of_their_levels(monkeypatch):
+    record = start_training(monkeypatch, "--datasets", "dgs_corpus,youtube_25")
+    assert record["args"]["levels"] == "both"
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
 @pytest.mark.parametrize("report", [True, False])
 def test_the_data_report_is_written_for_a_corpus_whose_adapter_asks_for_it(report, monkeypatch):
     from experiments import train
