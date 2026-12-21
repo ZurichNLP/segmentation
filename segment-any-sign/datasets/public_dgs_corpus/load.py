@@ -97,6 +97,29 @@ def git_show(ref: str, path: str) -> bytes:
             f"'+refs/tags/v2023:refs/tags/v2023'") from error
 
 
+#: The 2023 models of the tag `v2023`, by file name: whether each was trained with optical
+#: flow and 3D hand normalisation, as v2023's job scripts trained the E4 models.
+V2023_MODELS = {"model_E1s-1.pth": False, "model_E4s-1.pth": True, "model.pth": False}
+
+#: where the weights of the 2023 models are kept, outside version control
+V2023_CACHE = CACHE / "v2023"
+
+
+def v2023_model(name: str) -> Path:
+    """The weights of the 2023 model `name`, written from the tag `v2023` on first use.
+
+    A fresh clone has none: the file is read from the tag with `git_show` and kept in
+    `V2023_CACHE`. A file already there is left as it is.
+    """
+    if name not in V2023_MODELS:
+        raise ValueError(f"no 2023 model {name!r}: {', '.join(V2023_MODELS)}")
+    path = V2023_CACHE / name
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(git_show("v2023", f"sign_language_segmentation/dist/{name}"))
+    return path
+
+
 def vendor_v2023() -> None:
     """Materialise the original source under .cache/, patching only imports."""
     if (SRC / "data.py").exists():
