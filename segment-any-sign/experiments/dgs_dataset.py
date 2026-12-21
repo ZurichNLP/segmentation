@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sign_language_segmentation.datasets.common import (  # noqa: E402
     Split, register_dataset)
 
+import paths
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 from experiments.dataset_adapter import ProjectDataset, to_ms
 
@@ -39,6 +40,12 @@ class DGSCorpusDataset(ProjectDataset):
     """Public DGS Corpus, read through the benchmark's own loader."""
 
     dataset_name = "dgs_corpus"
+    data_loader = "datasets/public_dgs_corpus/load.py (archive, native fps)"
+    data_report = True
+
+    @classmethod
+    def corpus(cls) -> str | None:
+        return paths.lookup("data.public_dgs_corpus.downloads")
 
     def __init__(
         self,
@@ -104,7 +111,7 @@ class DGSCorpusDataset(ProjectDataset):
     def get_split_manifest(self) -> dict:
         return {
             "dataset": self.dataset_name,
-            "source": "datasets/public_dgs_corpus/load.py (archive, native fps)",
+            "source": self.data_loader,
             "phrase": self.phrase,
             "splits": {s.value: sorted(ids) for s, ids in self._all_split_ids.items()},
         }

@@ -33,6 +33,16 @@ class YouTube25Dataset(ProjectDataset):
 
     dataset_name = "youtube_25"
     levels = ("sentence",)
+    data_loader = "datasets/youtube_sl25/load.py"
+
+    @classmethod
+    def corpus(cls) -> str | None:
+        return paths.lookup("data.youtube_sl25.root")
+
+    @classmethod
+    def scorer(cls) -> str:
+        """`eval_youtube.py`: YouTube-SL-25 is no benchmark dataset, and has its own scores."""
+        return "eval_youtube"
 
     def __init__(
         self,

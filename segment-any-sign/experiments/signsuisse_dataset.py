@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import paths
 from datasets.poses import pose_meta
 from datasets.signsuisse import load
 
@@ -40,6 +41,11 @@ class SignSuisseDataset(ProjectDataset):
     dataset_name = "signsuisse"
     levels = ("sign",)
     evaluation_only = True
+    data_loader = "datasets/signsuisse/load.py"
+
+    @classmethod
+    def corpus(cls) -> str | None:
+        return paths.lookup("data.signsuisse.root")
 
     def __init__(self, split: Split = Split.DEV, num_frames: int = 1024, velocity: bool = False,
                  fps_aug: bool = False, frame_dropout: float = 0.0, body_part_dropout: float = 0.0,

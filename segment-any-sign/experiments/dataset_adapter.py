@@ -13,6 +13,11 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
     without gold gives no signal rather than the signal "never a segment".
   * `evaluation_only`: nothing is trained on the corpus, and it cannot be the
     first validation set, which selects the checkpoint (`train.py`).
+  * the facts of the corpus that `train.py` reads, so that it decides nothing by the
+    name of a dataset: `corpus()`, the folder of the corpus in the paths file, and
+    `data_loader`, its loader, both recorded by a run that trains on it;
+    `data_report`, whether `data_stats.py` describes the corpus; and `scorer()`, what
+    scores a run on the set when training ends.
   * `__getitem__`: a training window under our frame-rate augmentation, tempo
     stretch or frame dropout comes from `fps_augment.load_item`, so that no
     trick moves a frame against its label; any other item is upstream's.
@@ -42,6 +47,32 @@ class ProjectDataset(BaseSegmentationDataset):
 
     #: True for a corpus only evaluated on, never trained on or selected on
     evaluation_only = False
+
+    #: the loader of the corpus, as the record of a run on it names it
+    data_loader = None
+
+    #: True when `experiments/data_stats.py` describes the corpus, so that a run that
+    #: trains on it writes the data report
+    data_report = False
+
+    @classmethod
+    def corpus(cls) -> str | None:
+        """The folder of the corpus, from the paths file: the corpus and the poses that
+        the record of a run on it names. None here; an adapter names its key, written
+        as a string literal, as every key the code asks for is (tests/test_paths.py)."""
+        return None
+
+    @classmethod
+    def scorer(cls) -> str | None:
+        """What scores a run on this set when training ends, or None.
+
+        `benchmark`, `benchmark/predict_2026.py` then `score.py`, for a benchmark
+        dataset: one named in `datasets.BENCHMARK`, the one place that says so. An
+        adapter of another set names the script that scores it.
+        """
+        from datasets import BENCHMARK
+
+        return "benchmark" if cls.dataset_name in BENCHMARK else None
 
     def __getitem__(self, idx: int) -> dict:
         from experiments.fps_augment import load_item, uses_ours

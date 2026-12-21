@@ -316,9 +316,13 @@ def main() -> None:
     if args.datasets == "all":
         # "all" would resolve to whatever happens to be registered; be explicit
         args.datasets = dgs_dataset.DGSCorpusDataset.dataset_name
-    # recorded, not read here: None in a run whose paths file has no DGS archive
-    args.corpus = args.poses = paths.lookup("data.public_dgs_corpus.downloads")
-    args.data_loader = "datasets/public_dgs_corpus/load.py (archive, native fps)"
+    # The corpus and the loader of each training dataset, as its adapter declares
+    # them (dataset_adapter.py). Recorded, not read here: a corpus is None in a run
+    # whose paths file does not name it. A name that is not registered is left out,
+    # and refused by upstream where the data is built.
+    trained = [registered[name] for name in args.datasets.split(",") if name in registered]
+    args.corpus = args.poses = joined([adapter.corpus() for adapter in trained])
+    args.data_loader = joined([adapter.data_loader for adapter in trained])
 
     import sign_language_segmentation.bin as upstream_bin
     import sign_language_segmentation.train as upstream_train
@@ -632,11 +636,12 @@ def main() -> None:
         raise SystemExit(
             f"{run_dir} already holds checkpoints. Give --run_name a new "
             f"experiment id (<NN>_<slug>) rather than reusing this one.")
-    # the data report describes the full corpus, so it is meaningless under --limit
-    # data_stats reads the DGS loader directly, so it only describes a DGS run;
-    # for any other dataset it would print numbers from a corpus not being used
+    # the data report describes the full corpus, so it is meaningless under --limit.
+    # data_stats reads one corpus directly, so it describes a run that trains on a
+    # corpus whose adapter says so (`data_report`); for any other run it would print
+    # numbers from a corpus not being used
     if (not mine.skip_stats and mine.limit is None
-            and "dgs_corpus" in args.datasets.split(",")):
+            and any(adapter.data_report for adapter in trained)):
         report = write_data_report(run_dir, phrase=mine.phrase)
         # flat scalars ride along into W&B via upstream's log_hyperparams
         for split, s in report["splits"].items():
@@ -1028,10 +1033,12 @@ def report_effective_config(args, mine, run_name: str) -> None:
     print("\neffective configuration  (supersedes the `Arguments:` line above,"
           "\n                          which upstream prints before any override)"
           f"\n  data        {args.datasets} via {args.data_loader}"
-          f"\n              {paths.lookup('data.public_dgs_corpus.downloads')}"
+          f"\n              {args.corpus}"
           f"\n  phrase gold {mine.phrase}"
           f"\n  run/wandb   {run_name}  ->  project {args.wandb_project}"
           f"\n  levels      {args.levels}"
+          # --dev-filter is an option of the YouTube validation set only, read by its
+          # adapter: said when that set is validated on
           + (("\n  dev set     YouTube filtered by subtitle alignment"
               if mine.dev_filter == "on" else
               "\n  dev set     YouTube raw, unfiltered")
@@ -1301,6 +1308,14 @@ def write_data_report(run_dir: Path, phrase: str) -> dict:
     return report
 
 
+def joined(values: list):
+    """A value of the record for each training dataset, as one: the value itself for one
+    dataset (None stays None), joined with commas for several, None for none."""
+    if len(values) == 1:
+        return values[0]
+    return ",".join(str(value) for value in values) or None
+
+
 def registry() -> dict:
     """Upstream's dataset registry, with our adapters in it: importing an adapter registers it."""
     from experiments import dgs_dataset, signsuisse_dataset, youtube_dataset
@@ -1346,11 +1361,12 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
     code and cannot drift.
 
     The steps follow the validation sets of the run, `val_datasets`, in their
-    order. Each that is a benchmark dataset, a key of `datasets.BENCHMARK`, gets
-    a prediction file of `split` and its score. The DGS file keeps the name of
-    the run, which the tables and `add_result_row.py` read, and only DGS has a
-    choice of phrase (`--phrase`); the file of another set is
-    `<set>_<run>.json`. `youtube_25` is scored by `eval_youtube.py` and its row
+    order, each scored as its adapter says (`scorer`). Each benchmark dataset,
+    whose scorer is `benchmark`, gets a prediction file of `split` and its score.
+    The DGS file keeps the name of the run, which the tables and
+    `add_result_row.py` read, and only DGS has a choice of phrase (`--phrase`);
+    the file of another set is `<set>_<run>.json`. A set whose scorer is
+    `eval_youtube`, YouTube-SL-25, is scored by `eval_youtube.py` and its row
     added, on validation only. The figures are drawn for the sets whose clips
     `plot_segmentation.py` reads (`figure_sets`).
 
@@ -1377,8 +1393,7 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
         print(f"note: {len(candidates)} checkpoints here, testing the newest "
               f"({checkpoint.name}); others: {[c.name for c in candidates[:-1]]}")
 
-    from datasets import BENCHMARK
-
+    registered = registry()
     here = Path(__file__).resolve().parent
     # the experiment id, without the date upstream appends to the directory:
     # one id names the run, the predictions and both tables
@@ -1393,14 +1408,15 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
 
     steps = []
     for name in names:
-        if name in BENCHMARK:
+        if registered[name].scorer() == "benchmark":
             steps += [[sys.executable, str(here.parent / "benchmark" / "predict_2026.py"),
                        "--dataset", name, "--split", split, "--model", str(checkpoint),
                        *(["--phrase", phrase] if name == "dgs_corpus" else []),
                        "--label", run_id, "--out", str(predictions(name))],
                       [sys.executable, str(here.parent / "benchmark" / "score.py"),
                        str(predictions(name))]]
-    if split == "validation" and "youtube_25" in names:
+    if split == "validation" and any(registered[name].scorer() == "eval_youtube"
+                                     for name in names):
         # YouTube dev on both sets: raw is what selected the checkpoint, filtered
         # is reported beside it for information
         youtube_scores = run_dir / "youtube_dev.json"
