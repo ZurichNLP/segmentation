@@ -30,6 +30,7 @@ from pathlib import Path
 
 import paths
 
+from datasets.poses import pose_meta
 from datasets.splits import hash_pick
 
 # inside the corpus folder
@@ -121,18 +122,14 @@ def _pose_meta(index: dict, rebuild: bool = False) -> dict:
 
     missing = [vid for vid in index if vid not in cache]
     if missing:
-        from pose_format import Pose
-        from pose_format.pose_body import EmptyPoseBody
-
         from concurrent.futures import ThreadPoolExecutor
 
         def read_one(vid: str):
-            # header only: a few hundred bytes off a file that averages 72 MB
+            # header only (`pose_meta`): a few hundred bytes off a file that
+            # averages 72 MB. Its own cache is left empty: this one is kept here.
             try:
-                with open(index[vid]["pose"], "rb") as handle:
-                    pose = Pose.read(handle, pose_body=EmptyPoseBody)
-                return vid, {"fps": float(pose.body.fps),
-                             "total_frames": int(len(pose.body.data))}
+                fps, total_frames = pose_meta(index[vid]["pose"], {})
+                return vid, {"fps": fps, "total_frames": total_frames}
             except Exception as error:            # truncated or unreadable
                 return vid, None, type(error).__name__
 
