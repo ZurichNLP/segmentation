@@ -18,6 +18,7 @@ from metrics.segmentation import (
     evaluate_level,
     frame_f1,
     frame_f1_micro,
+    frame_scores,
     global_iou,
     greedy_match,
     iou_matrix,
@@ -26,6 +27,7 @@ from metrics.segmentation import (
     on_time_grid,
     segment_counts,
     segment_percentage,
+    segment_scores,
     segments_to_bio,
     whole_ms,
 )
@@ -46,6 +48,7 @@ __all__ = [
     "evaluate_level",
     "frame_f1",
     "frame_f1_micro",
+    "frame_scores",
     "get_decoder",
     "global_iou",
     "greedy_match",
@@ -55,6 +58,7 @@ __all__ = [
     "on_time_grid",
     "segment_counts",
     "segment_percentage",
+    "segment_scores",
     "segments_to_bio",
     "whole_ms",
 ]

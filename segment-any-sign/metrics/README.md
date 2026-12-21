@@ -12,6 +12,8 @@ aggregate(per_clip)
 
 `evaluate_level` scores in frames, and the benchmark does not use it: `score.py` computes IoU, `%` and mF1S in time ([In time](#in-time)).
 
+The metric set of one clip comes from two functions, which every scorer calls: `frame_scores(pred_bio, gold_bio, labels)`, the frame F1 macro and micro of its labels, and `segment_scores(segments, segments_gold, length)`, its IoU, `%` and the counts of its mF1S. `score.py` calls them in time, on the grid of `on_time_grid`, with `labels=None`; validation during a run and `experiments/eval_youtube.py` in frames; `evaluate_level` is the two together.
+
 Always go through `aggregate`: it averages the frame F1s, `iou` and `percentage` over clips, but aggregates `mf1s` **micro** by summing counts across the corpus. Averaging per-clip `mf1s` yourself gives a different, non-comparable number.
 
 ## The metrics
@@ -103,6 +105,7 @@ This runs every test of the project, not only the tests of the metrics. The metr
 [`tests/test_loss.py`](../tests/test_loss.py) tests that our copy of upstream's loss, `ValidationMetricsModel.step`, gives upstream's loss exactly where nothing of ours applies: both levels supervised, no class weights, no padding, Dice term on.
 [`tests/test_predict_2026.py`](../tests/test_predict_2026.py) tests two functions of `predict_2026.py` that every user of the 2026 model shares: `takes_velocity`, and `gold_labels` against the gold of every committed file of that script.
 [`tests/test_corpus_facts.py`](../tests/test_corpus_facts.py) tests that `train.py` reads the facts of a corpus from the adapter of its dataset, not from its name: the loader and folder a run records, the levels of `--levels auto`, the data report, and the script that scores a run when training ends; and that a YouTube run without `--max-steps` gets the default of every dataset.
+[`tests/test_clip_scores.py`](../tests/test_clip_scores.py) tests `frame_scores` and `segment_scores` against the metric functions called one by one.
 [`tests/test_loaders_and_adapters.py`](../tests/test_loaders_and_adapters.py) tests what every loader and every adapter share: one split vocabulary, an unknown split refused, one shape of a clip, the one constructor of an adapter, and that every adapter module registers its dataset.
 
 The full run needs the `sas` environment, where no test is skipped. Outside it the tests need pytest, numpy, scikit-learn and pyyaml. A test that needs any other package is skipped when that package is not installed, and `pytest tests/ -rs` names the package. pyyaml is needed by every test, also by the metric tests when they are run alone with `pytest tests/test_segmentation.py`: [`tests/conftest.py`](../tests/conftest.py) gives each test a paths file of its own, and writes it with pyyaml.
