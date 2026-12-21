@@ -85,3 +85,55 @@ def test_training_gold_is_the_gold_of_a_prediction_file(tmp_path, monkeypatch):
         assert clip["gold_bio"][level] == rle(ours), level
     # the second sign starts at a frame instant, where the first ends: two segments
     assert clip["gold"]["sign"][:2] == [{"start": 3, "end": 11}, {"start": 12, "end": 28}]
+
+
+#: one clip at 1000 fps, so that frame n is the instant n ms, in upstream's ids (O 1, B 2,
+#: I 3); the gold spans do not touch, and each decoder makes other segments of the labels
+#:   frame      0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+#:   gold       O O B I I I O O O B I  I  I  O  O  O  B  I  I  I  I  O  O  O    2-5, 9-12, 16-20
+#:   predicted  O O I I I I O O B I B  I  I  I  O  O  O  B  I  I  O  O  B  O
+GOLD = [1, 1, 2, 3, 3, 3, 1, 1, 1, 2, 3, 3, 3, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 1]
+PREDICTED = [1, 1, 3, 3, 3, 3, 1, 1, 2, 3, 2, 3, 3, 3, 1, 1, 1, 2, 3, 3, 1, 1, 2, 1]
+GOLD_MS = [{"start": 2, "end": 5}, {"start": 9, "end": 12}, {"start": 16, "end": 20}]
+
+
+@needs(*UPSTREAM)
+@pytest.mark.parametrize("name", ["b-honouring", "b-ignoring", "i-runs-kept"])
+def test_validation_in_frames_equals_score_in_time_where_frames_are_milliseconds(name,
+                                                                                monkeypatch):
+    """What validation logs for a clip is what `score.py` gives it, where frames are milliseconds.
+
+    Validation scores in frames, against the gold of the labels; `score.py` scores IoU,
+    `%` and mF1S in time, against the gold in milliseconds (`on_time_grid`). At 1000 fps
+    the grid of time is the frames, so the two must agree: frame F1 macro and micro,
+    IoU, `%` and mF1S, both levels, with each decoder as the decoder of the run.
+    """
+    import torch
+    from benchmark.predict_2026 import BIO_2026_TO_OURS, rle
+    from benchmark.score import score_clip
+    from experiments.validation_metrics import ValidationMetricsModel, _empty
+    from metrics import get_decoder
+
+    from tests.test_decoder_use import SMALL
+
+    monkeypatch.setattr(ValidationMetricsModel, "decoder", get_decoder(name))
+    model = ValidationMetricsModel(**SMALL)
+    logged = {}
+    monkeypatch.setattr(model, "log", lambda key, value, **options: logged.__setitem__(key, value))
+    gold, predicted = torch.tensor([GOLD]), one_hot_log_probs(PREDICTED)
+    collected = _empty()
+    model._accumulate({"pose": torch.zeros(1, len(GOLD), 50, 3),
+                       "bio": {"sign": gold, "sentence": gold}},
+                      collected, log_probs={"sign": predicted, "sentence": predicted})
+    model._log_collected(collected, "validation")
+
+    def ours(labels):
+        return rle([BIO_2026_TO_OURS[label] for label in labels])
+
+    clip = {"id": "by_hand", "fps": 1000, "gold_ms": {"sign": GOLD_MS, "phrase": GOLD_MS},
+            "gold_bio": {"sign": ours(GOLD), "phrase": ours(GOLD)},
+            "pred_bio": {"sign": ours(PREDICTED), "phrase": ours(PREDICTED)}}
+    for level in ("sign", "phrase"):
+        expected = score_clip(clip, level, get_decoder(name))
+        for key in ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s"):
+            assert logged[f"validation_{level}_{key}"] == expected[key], (level, key)
