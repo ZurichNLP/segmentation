@@ -7,6 +7,14 @@ An adapter registers a corpus with upstream's `register_dataset`, so that
 `BaseSegmentationDataset` takes its items: a pose file, its rate and frame
 count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
 
+  * one constructor and one `from_args` for every adapter: they store the settings
+    of the run, and fill `items` from the clip specs of the corpus (`clip_specs`,
+    the one shape every loader gives, `../datasets/README.md`), one item for each
+    clip. An adapter writes only what is its own: its name and facts, its loader
+    call (`clip_specs`, a class method, so that the figures can read the clips of a
+    set without building it) and the options of that call (`options_from`), and
+    the line it prints.
+
   * `levels`, the levels the corpus annotates, by upstream's names (`sign`,
     `sentence`). At any other level an item's labels are `UNK`, not `O`:
     upstream masks `UNK` out of the loss, and our metrics skip it, so a level
@@ -30,13 +38,15 @@ milliseconds upstream takes, and `LOADER_SPLITS` upstream's split names (`train`
 from __future__ import annotations
 
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
+from datasets.poses import pose_meta
 
-from sign_language_segmentation.datasets.common import BaseSegmentationDataset
+from sign_language_segmentation.datasets.common import BaseSegmentationDataset, Split
 from sign_language_segmentation.utils.bio import BIO
 
 #: upstream's split names (`Split`) -> the names every loader of `datasets/` takes
@@ -77,6 +87,73 @@ class ProjectDataset(BaseSegmentationDataset):
         from datasets import BENCHMARK
 
         return "benchmark" if cls.dataset_name in BENCHMARK else None
+
+    def __init__(self, split: Split = Split.TRAIN, num_frames: int = 1024,
+                 velocity: bool = False, fps_aug: bool = False, frame_dropout: float = 0.0,
+                 body_part_dropout: float = 0.0, fps_resample: bool = False,
+                 tempo_stretch: bool = False, limit: int | None = None, **options):
+        """Store the settings, and fill `items` from the clip specs of the split.
+
+        `options` are the adapter's own, those of its loader call (`clip_specs`); each
+        is kept as an attribute of the same name.
+
+        `fps_resample` and `tempo_stretch` are our frame-rate augmentation and tempo
+        stretch (`fps_augment.py`), both training only; upstream's `fps_aug` stays off
+        in a run. `limit` keeps the first N clips of the split that have a span:
+        enough to exercise the whole path in seconds, deterministic, so a limited run
+        is reproducible; never for a reported number.
+
+        An item is a clip spec in upstream's terms: the rate as a float (a loader may
+        give an int or `"p/q"`), the frame count from the spec or, where the loader
+        does not read it, from the pose header, and the spans in milliseconds.
+        """
+        self.split = split
+        self.num_frames = num_frames
+        self.velocity = velocity
+        self.fps_aug = fps_aug
+        self.frame_dropout = frame_dropout
+        self.body_part_dropout = body_part_dropout
+        self.fps_resample = fps_resample
+        self.tempo_stretch = tempo_stretch
+        self.limit = limit
+        for name, value in options.items():
+            setattr(self, name, value)
+
+        self._init_split_tracking()
+        self.items = []
+        for spec in self.clip_specs(self.loader_split(split), **options):
+            if limit is not None and len(self.items) >= limit:
+                break
+            spans = spec["spans"]
+            if limit is not None and not (spans["sign"] or spans["phrase"]):
+                continue
+            total_frames = (spec["total_frames"] if "total_frames" in spec
+                            else pose_meta(spec["pose_path"], {})[1])
+            self._track_and_filter(spec["id"], split, {
+                "id": spec["id"], "pose_path": spec["pose_path"],
+                "fps": float(Fraction(spec["fps"])), "total_frames": total_frames,
+                "glosses": to_ms(spans["sign"]), "sentences": to_ms(spans["phrase"])})
+
+    @classmethod
+    def clip_specs(cls, split: str, **options):
+        """The clip specs of the corpus for `split`, by the loaders' name: the call of
+        the adapter's loader, with its own options."""
+        raise NotImplementedError(f"{cls.__name__} names no loader call")
+
+    @classmethod
+    def from_args(cls, split: Split, args, **augment_kwargs):
+        """The adapter for upstream's `build_datasets`: our settings from the options of
+        the run, the adapter's own options (`options_from`), and the augmentation upstream
+        passes."""
+        return cls(split=split, limit=getattr(args, "limit", None),
+                   fps_resample=getattr(args, "fps_resample", False),
+                   tempo_stretch=getattr(args, "tempo_stretch", False),
+                   **cls.options_from(args), **augment_kwargs)
+
+    @classmethod
+    def options_from(cls, args) -> dict:
+        """The adapter's own options, from the options of a run: none here."""
+        return {}
 
     @staticmethod
     def loader_split(split) -> str:

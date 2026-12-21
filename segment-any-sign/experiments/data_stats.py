@@ -128,9 +128,12 @@ def label_stats(split: str, samples: int = 20, num_frames: int = 1024,
     from experiments.dgs_dataset import DGSCorpusDataset
 
     # velocity affects only pose dims, not labels, but pin it so the report
-    # cannot drift from what the run uses
+    # cannot drift from what the run uses. The augmentation is what the DGS adapter
+    # had by default when the report was written: upstream's fps_aug, dropouts of
+    # 0.15 and 0.1, none of ours
     dataset = DGSCorpusDataset(split=Split(split), num_frames=num_frames,
-                               velocity=False)
+                               velocity=False, fps_aug=True, frame_dropout=0.15,
+                               body_part_dropout=0.1)
     if len(dataset) == 0:
         return {}
 

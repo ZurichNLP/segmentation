@@ -23,7 +23,6 @@ annotates both levels.
 from __future__ import annotations
 
 import sys
-from argparse import Namespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -33,7 +32,7 @@ from sign_language_segmentation.datasets.common import (  # noqa: E402
 
 import paths
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from experiments.dataset_adapter import ProjectDataset, to_ms
+from experiments.dataset_adapter import ProjectDataset
 
 
 class DGSCorpusDataset(ProjectDataset):
@@ -47,66 +46,23 @@ class DGSCorpusDataset(ProjectDataset):
     def corpus(cls) -> str | None:
         return paths.lookup("data.public_dgs_corpus.downloads")
 
-    def __init__(
-        self,
-        split: Split = Split.TRAIN,
-        num_frames: int = 1024,
-        # off by default, matching train.py. A velocity-on model takes 50x6 and a
-        # velocity-off one 50x3, so a mismatch is fatal rather than silent — but
-        # the defaults should still agree wherever the dataset is built directly.
-        velocity: bool = False,
-        fps_aug: bool = True,
-        frame_dropout: float = 0.15,
-        body_part_dropout: float = 0.1,
-        phrase: str = "glosses",
-        limit: int | None = None,
-        backup: str | None = None,   # None: the folder of the paths file
-        splits_path: str | None = None,
-        fps_resample: bool = False,
-        tempo_stretch: bool = False,
-    ):
-        self.split = split
-        self.num_frames = num_frames
-        self.velocity = velocity
-        self.fps_aug = fps_aug
-        self.frame_dropout = frame_dropout
-        self.body_part_dropout = body_part_dropout
-        self.phrase = phrase
-        self.limit = limit
-        self.backup = backup
-        self.splits_path = splits_path
-        # our frame-rate augmentation and tempo stretch, experiments/fps_augment.py;
-        # both training only
-        self.fps_resample = fps_resample
-        self.tempo_stretch = tempo_stretch
-
-        self._init_split_tracking()
-        self.items = []
-
-        # clip_specs reads only .pose headers, so building the item list
-        # stays cheap even though the bodies are 50fps
-        for spec in dgs_data.clip_specs(self.loader_split(split), phrase, backup, splits_path):
-            # `limit` keeps the first N *annotated* clips of the split — enough to
-            # exercise the whole path in seconds. Deterministic, so a limited run
-            # is reproducible; never use one for a reported number.
-            if limit is not None and len(self.items) >= limit:
-                break
-            spans = spec["spans"]
-            if limit is not None and not spans["sign"]:
-                continue
-            self._track_and_filter(spec["id"], split, {
-                "id": spec["id"],
-                "pose_path": spec["pose_path"],
-                "fps": spec["fps"],
-                "total_frames": spec["total_frames"],
-                # upstream wants milliseconds
-                "glosses": to_ms(spans["sign"]),
-                "sentences": to_ms(spans["phrase"]),
-            })
-
-        limited = f", limited to {limit}" if limit is not None else ""
+    def __init__(self, split: Split = Split.TRAIN, phrase: str = "glosses",
+                 backup: str | None = None,   # None: the folder of the paths file
+                 splits_path: str | None = None, **settings):
+        """`settings` are those of `ProjectDataset`. Velocity is off by default, as in
+        train.py: a velocity-on model takes 50x6 and a velocity-off one 50x3, so a
+        mismatch is fatal rather than silent."""
+        super().__init__(split, phrase=phrase, backup=backup, splits_path=splits_path,
+                         **settings)
+        limited = f", limited to {self.limit}" if self.limit is not None else ""
         print(f"DGSCorpusDataset({split}): {len(self.items)} videos, "
               f"phrase={phrase}{limited}")
+
+    @classmethod
+    def clip_specs(cls, split: str, phrase: str, backup: str | None, splits_path: str | None):
+        # reads only .pose headers, so building the item list stays cheap even
+        # though the bodies are 50fps
+        return dgs_data.clip_specs(split, phrase, backup, splits_path)
 
     def get_split_manifest(self) -> dict:
         return {
@@ -117,14 +73,10 @@ class DGSCorpusDataset(ProjectDataset):
         }
 
     @classmethod
-    def from_args(cls, split: Split, args: Namespace, **augment_kwargs) -> DGSCorpusDataset:
-        return cls(split=split, phrase=getattr(args, "phrase", "glosses"),
-                   limit=getattr(args, "limit", None),
-                   backup=getattr(args, "backup", None),
-                   splits_path=getattr(args, "splits_path", None),
-                   fps_resample=getattr(args, "fps_resample", False),
-                   tempo_stretch=getattr(args, "tempo_stretch", False),
-                   **augment_kwargs)
+    def options_from(cls, args) -> dict:
+        return {"phrase": getattr(args, "phrase", "glosses"),
+                "backup": getattr(args, "backup", None),
+                "splits_path": getattr(args, "splits_path", None)}
 
 
 register_dataset(DGSCorpusDataset.dataset_name, DGSCorpusDataset)

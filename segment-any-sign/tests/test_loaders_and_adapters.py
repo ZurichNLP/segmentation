@@ -4,7 +4,8 @@ One split vocabulary, `train`, `validation` and `test`: each loader takes the na
 the splits its corpus has and refuses any other, and the adapters give the loaders
 upstream's splits (`train`, `dev`, `test`) through one table, `LOADER_SPLITS`. And one
 shape of a clip, whatever the corpus: `clip_specs` of each loader gives `id`,
-`pose_path`, `fps` and `spans`, the sign and phrase spans in seconds.
+`pose_path`, `fps` and `spans`, the sign and phrase spans in seconds. And one
+constructor of an adapter, `ProjectDataset`'s, which makes upstream's items of them.
 
     cd segment-any-sign && pytest tests/test_loaders_and_adapters.py
 """
@@ -99,3 +100,48 @@ def test_the_dgs_loader_gives_the_one_shape_with_the_spans_of_its_sentences(phra
     assert_the_one_shape([spec])
     assert spec == {**{key: native[key] for key in ("id", "pose_path", "fps", "total_frames")},
                     "spans": dgs_data.sign_phrase_spans(sentences, phrase=phrase)}
+
+
+@needs(*UPSTREAM)
+def test_an_adapter_that_names_only_its_loader_call_gets_the_settings_and_the_items():
+    """The settings of a run come through `from_args`; the items are the clip specs in
+    milliseconds, the rate as a float, the frame count from the header where the spec has
+    none; `limit` keeps the first clips that have a span."""
+    import argparse
+
+    from experiments.dataset_adapter import ProjectDataset
+
+    from sign_language_segmentation.datasets.common import Split
+    from tests.test_locations import EXAMPLE_POSE, example_pose_header
+
+    no_span = {"id": "a", "pose_path": "a.pose", "fps": 25.0, "total_frames": 20,
+               "spans": {"sign": [], "phrase": []}}
+    signs = {"id": "b", "pose_path": "b.pose", "fps": "289/12", "total_frames": 10,
+             "spans": {"sign": [{"start_time": 0.04, "end_time": 0.42}], "phrase": []}}
+    phrases = {"id": "c", "pose_path": str(EXAMPLE_POSE), "fps": 30,
+               "spans": {"sign": [], "phrase": [{"start_time": 1.5, "end_time": 2.0}]}}
+
+    class ByHand(ProjectDataset):
+        @classmethod
+        def clip_specs(cls, split):
+            assert split == "validation"
+            return iter([no_span, signs, phrases])
+
+    def built(limit):
+        args = argparse.Namespace(limit=limit, fps_resample=True, tempo_stretch=True)
+        return ByHand.from_args(Split.DEV, args, num_frames=64, velocity=True, fps_aug=False,
+                                frame_dropout=0.15, body_part_dropout=0.1)
+
+    dataset = built(limit=None)
+    assert (dataset.split, dataset.num_frames, dataset.velocity, dataset.fps_aug,
+            dataset.frame_dropout, dataset.body_part_dropout, dataset.fps_resample,
+            dataset.tempo_stretch) == (Split.DEV, 64, True, False, 0.15, 0.1, True, True)
+    items = [{"id": "a", "pose_path": "a.pose", "fps": 25.0, "total_frames": 20,
+              "glosses": [], "sentences": []},
+             {"id": "b", "pose_path": "b.pose", "fps": 289 / 12, "total_frames": 10,
+              "glosses": [{"start": 40.0, "end": 420.0}], "sentences": []},
+             {"id": "c", "pose_path": str(EXAMPLE_POSE), "fps": 30.0,
+              "total_frames": example_pose_header()[1],
+              "glosses": [], "sentences": [{"start": 1500.0, "end": 2000.0}]}]
+    assert dataset.items == items
+    assert built(limit=2).items == items[1:]
