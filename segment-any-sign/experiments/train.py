@@ -1402,19 +1402,22 @@ def figure_sets(names) -> list[str]:
     return [name for name in names if getattr(registered.get(name), "figures", False)]
 
 
-def plot_references(root: Path, split: str) -> list:
-    """`--reference` arguments for whichever benchmark predictions exist.
+def plot_references(root: Path, datasets) -> list:
+    """`--reference` arguments of `plot_segmentation.py` for the sets drawn, `datasets`.
 
-    The 2023 and shipped 2026 rows only exist for DGS, and only for a split
-    somebody has already run them on, so a missing file drops the row rather
-    than failing the plot.
+    The reference rows of `plot_segmentation.REFERENCES`, the committed validation
+    predictions of the 2023 and the shipped 2026 model, for the sets that have them
+    (the Public DGS Corpus). The figures draw validation clips whatever split a run is
+    scored on. A missing file drops the row rather than failing the plot.
     """
+    from experiments.plot_segmentation import REFERENCES
+
     out = []
-    for key, name in (("ref_2023", f"dgs_{split}_2023_E4s-1.json"),
-                      ("ref_2026", f"dgs_{split}_2026.json")):
-        path = root / "benchmark" / "predictions" / name
-        if path.exists():
-            out += ["--reference", f"{key}={path}"]
+    for dataset in datasets:
+        for key, name in REFERENCES.get(dataset, {}).items():
+            path = root / name
+            if path.exists():
+                out += ["--reference", f"{key}={path}"]
     return out
 
 
@@ -1509,7 +1512,7 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
                   "--run", run_dir.name, "--datasets", ",".join(figure_sets(names)),
                   "--clips", "20",
                   "--zoom-clips", "10", "--level", "phrase", "--device", plot_device,
-                  "--phrase", phrase] + plot_references(here.parent, split))
+                  "--phrase", phrase] + plot_references(here.parent, figure_sets(names)))
 
     output = []
     for step in steps:

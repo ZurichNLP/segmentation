@@ -26,6 +26,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import paths
 from metrics import LEVELS
 
+#: The reference rows drawn beside ours, by validation set: the committed validation
+#: predictions of the 2023 model and of the shipped 2026 model, relative to
+#: `segment-any-sign/`. Each file carries its own model's decoding, so a row shows that
+#: model as it was benchmarked. The figures draw validation clips whatever split a run
+#: is scored on, so these are validation files. Read by the figures of a run, during it
+#: (`plot_callback.py`) and at its end (`train.plot_references`).
+REFERENCES = {
+    "dgs_corpus": {
+        "ref_2023": "experiments/predictions/2023_E4s_tuned.json",
+        "ref_2026": "experiments/predictions/2026_shipped.json",
+    },
+}
+
 #: (record key, row label, colour). A row is drawn only if some record has it,
 #: so the same function serves a plain gold-vs-ours panel and a comparison.
 ROWS = (
