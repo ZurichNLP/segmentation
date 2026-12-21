@@ -120,7 +120,8 @@ def newest_checkpoint(run_dir: Path, which: str = "best") -> Path:
 
 # one loader for every evaluation path, so a checkpoint that scores in the
 # benchmark also plots here — see benchmark/predict_2026.py
-from benchmark.predict_2026 import load_checkpoint  # noqa: E402,F401
+from benchmark.predict_2026 import (gold_labels, load_checkpoint,  # noqa: E402,F401
+                                     run_model, takes_velocity)
 
 
 def _spans(decoder, labels) -> list[tuple[int, int]]:
@@ -176,24 +177,11 @@ def add_reference(records: list[dict], predictions: Path, key: str,
     return matched
 
 
-def predict_clip(model, pose, fps: float, velocity: bool, device: str):
-    """Full-clip forward, returning per-level argmax BIO in upstream ids."""
-    import torch
-
-    from sign_language_segmentation.utils.pose import (compute_velocity,
-                                                       preprocess_pose)
-
-    pose = preprocess_pose(pose)
-    data = pose.body.data.filled(0)[:, 0, :, :3].astype(np.float32)
-    times = np.arange(len(data), dtype=np.float32) / fps
-    if velocity:
-        data = np.concatenate([data, compute_velocity(data, times)], axis=-1)
-
-    with torch.no_grad():
-        log_probs = model(torch.from_numpy(data).unsqueeze(0).to(device),
-                          timestamps=torch.from_numpy(times).unsqueeze(0).to(device))
+def predict_clip(model, pose, fps: float, device: str):
+    """Full-clip forward (`run_model`), returning per-level argmax BIO in upstream ids."""
+    log_probs, times = run_model(model, pose, fps, device)
     return ({name: log_probs[name][0].cpu().numpy().argmax(-1)
-             for name in log_probs}, len(data), times)
+             for name in log_probs}, len(times), times)
 
 
 def plot_clips(records: list[dict], out_path: Path, title: str = "",
@@ -272,7 +260,6 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
 
     from metrics import BIO_2026_TO_OURS, DECODERS, choose_decoder
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import create_bio_from_times
 
     if isinstance(model, (str, Path)):
         checkpoint = Path(model)
@@ -283,9 +270,8 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     else:
         stored = getattr(getattr(model, "decoder", None), "name", None)
     decoder = choose_decoder(decode, stored)
-    velocity = tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
     if not quiet:
-        print(f"velocity   {'on' if velocity else 'off'}")
+        print(f"velocity   {'on' if takes_velocity(model) else 'off'}")
         print(f"decoder    {decoder.name}")
 
     if dataset == "youtube_25":
@@ -300,8 +286,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
         with open(spec["pose_path"], "rb") as handle:
             pose = Pose.read(handle.read())
         try:
-            bios, total, times = predict_clip(model, pose, spec["fps"],
-                                              velocity, device)
+            bios, total, times = predict_clip(model, pose, spec["fps"], device)
         except Exception as error:
             print(f"  skipping {spec['id']}: {type(error).__name__}: {error}")
             continue
@@ -320,9 +305,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
                   "decode": decoder.name,
                   "gold": {}, "pred": {}, "pred_upstream": {}}
         for upstream, ours in LEVELS.items():
-            gold_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                       for s in spans.get(ours, [])]
-            gold = create_bio_from_times(gold_ms, times * 1000)
+            gold = gold_labels(spans.get(ours, []), times)
             # gold keeps upstream's own gold decoder, which splits at every B:
             # in gold, adjacent B frames mean adjacent one-frame segments
             record["gold"][ours] = _to_seconds(

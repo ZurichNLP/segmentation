@@ -52,11 +52,8 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     from pose_format import Pose
 
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import create_bio_from_times
-    from sign_language_segmentation.utils.pose import (compute_velocity,
-                                                       preprocess_pose)
 
-    from benchmark.predict_2026 import load_checkpoint
+    from benchmark.predict_2026 import gold_labels, load_checkpoint, run_model
     from datasets.youtube_sl25 import load as yt
     from metrics import (BIO_2026_TO_OURS, choose_decoder, frame_f1,
                          frame_f1_micro, global_iou, mf1s_from_counts,
@@ -64,7 +61,6 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
 
     model = load_checkpoint(str(checkpoint), device=device)
     decoder = choose_decoder(decode, model.stored_decode)
-    velocity = tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
 
     specs = list(yt.clip_specs("dev", dev_filter=dev_filter))[:limit]
     pooled = {"frame_f1": [], "frame_f1_micro": [], "iou": [], "percentage": []}
@@ -74,23 +70,14 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     for done, spec in enumerate(specs, 1):
         try:
             with open(spec["pose_path"], "rb", buffering=4 * 1024 * 1024) as handle:
-                pose = preprocess_pose(Pose.read(handle.read()))
-            data = pose.body.data.filled(0)[:, 0, :, :3].astype(np.float32)
-            times = np.arange(len(data), dtype=np.float32) / spec["fps"]
-            if velocity:
-                data = np.concatenate([data, compute_velocity(data, times)], axis=-1)
-            with torch.no_grad():
-                log_probs = model(
-                    torch.from_numpy(data).unsqueeze(0).to(device),
-                    timestamps=torch.from_numpy(times).unsqueeze(0).to(device))
+                pose = Pose.read(handle.read())
+            log_probs, times = run_model(model, pose, spec["fps"], device)
         except Exception as error:
             print(f"  skipping {spec['id']}: {type(error).__name__}: {error}")
             skipped += 1
             continue
 
-        gold = create_bio_from_times(
-            [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-             for s in spec["sentences"]], times * 1000)
+        gold = gold_labels(spec["sentences"], times)
         gold_segments = bio_labels_to_segments(
             torch.from_numpy(gold.astype(np.int64)))
         if not gold_segments:
@@ -106,7 +93,7 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
         pooled["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))
         pooled["frame_f1_micro"].append(
             frame_f1_micro(pred_bio, gold_bio, labels=None))
-        pooled["iou"].append(global_iou(pred_segments, gold_segments, len(data)))
+        pooled["iou"].append(global_iou(pred_segments, gold_segments, len(times)))
         pooled["percentage"].append(
             segment_percentage(pred_segments, gold_segments))
         batch = segment_counts(pred_segments, gold_segments)

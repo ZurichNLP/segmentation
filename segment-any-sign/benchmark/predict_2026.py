@@ -264,6 +264,46 @@ def prepare(pose, fps: float, velocity: bool = True):
     return pose_data, frame_times
 
 
+def takes_velocity(model) -> bool:
+    """Whether `model` takes velocity: 6 values per joint with it, 3 without.
+
+    Read off `pose_dims`, (joints, values per joint), of its hyperparameters; a model
+    without it is taken for the shipped one, (50, 6).
+    """
+    return tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
+
+
+def run_model(model, pose, fps: float, device: str):
+    """The 2026 model on one clip: its input from `prepare`, then the forward.
+
+    The input has velocity when the model takes it (`takes_velocity`). Returns what the
+    model returns for a batch of this one clip, the log-probabilities of each level,
+    and the times of its frames in seconds.
+    """
+    import torch
+
+    pose_data, frame_times = prepare(pose, fps, velocity=takes_velocity(model))
+    with torch.no_grad():
+        log_probs = model(torch.from_numpy(pose_data).unsqueeze(0).to(device),
+                          timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(device))
+    return log_probs, frame_times
+
+
+def gold_labels(spans, frame_times) -> np.ndarray:
+    """The gold labels of one level of a clip, one for each frame, in upstream's ids.
+
+    `spans` are in seconds (`start_time`, `end_time`), as the loaders give them, and
+    `frame_times` are those of `prepare`. A frame is labelled from the instant of its
+    time in milliseconds (`create_bio_from_times`). The spans are taken as float
+    seconds times 1000, not as the whole milliseconds of `gold_ms`: against float32
+    frame times the two put some labels a frame apart.
+    """
+    from sign_language_segmentation.utils.bio import create_bio_from_times
+
+    return create_bio_from_times([{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
+                                  for s in spans], frame_times * 1000)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -317,7 +357,6 @@ def main() -> None:
     import torch
     from sign_language_segmentation.bin import resolve_model_path
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import create_bio_from_times
 
     model_path = args.model or resolve_model_path()
     model = load_checkpoint(model_path, device=args.device)
@@ -333,7 +372,7 @@ def main() -> None:
     num_frames = getattr(model.hparams, "num_frames", None)
     # (joints, dims); dims is 6 with velocity appended, 3 without
     pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
-    velocity = pose_dims[1] >= 6
+    velocity = takes_velocity(model)
 
     name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
@@ -358,25 +397,16 @@ def main() -> None:
 
     for clip in loader.benchmark_clips(args.split, **options):
         # the rate as the loader gives it: a float, an int or "p/q"
-        pose_data, frame_times = prepare(clip["pose"], float(Fraction(clip["fps"])),
-                                         velocity=velocity)
-        total_frames = len(pose_data)
-        frame_times_ms = frame_times * 1000
-
-        with torch.no_grad():
-            log_probs = model(
-                torch.from_numpy(pose_data).unsqueeze(0).to(args.device),
-                timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(args.device))
+        log_probs, frame_times = run_model(model, clip["pose"], float(Fraction(clip["fps"])),
+                                           args.device)
+        total_frames = len(frame_times)
 
         record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
                   **({"group": clip["group"]} if "group" in clip else {}),
                   "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
         for their_name, our_name in LEVELS.items():
-            # float seconds x 1000, not gold_ms: whole ms move some labels a frame (float32 times)
-            spans_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                        for s in clip["spans"][our_name]]
-            gold_bio = create_bio_from_times(spans_ms, frame_times_ms)
+            gold_bio = gold_labels(clip["spans"][our_name], frame_times)
             probs = log_probs[their_name][0].cpu()
 
             # the argmax labels in our ids: what is stored, and what is decoded
