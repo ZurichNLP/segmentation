@@ -112,7 +112,7 @@ from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 
 # upstream's ids and level names -> ours (metrics/labels.py). UNK only appears as
 # batch padding, which cannot happen at batch size 1.
-from metrics import BIO_2026_TO_OURS, LEVELS, choose_decoder, decoder_names, whole_ms  # noqa: E402
+from metrics import BIO_2026_TO_OURS, LEVELS, choose_decoder, decoder_names, decoders_help, whole_ms  # noqa: E402
 
 #: The options of the DGS clips, with their defaults: what `benchmark_clips` of the
 #: DGS loader takes beside the split. Another dataset refuses them.
@@ -322,15 +322,11 @@ def main() -> None:
                              "scoring a retrained checkpoint so the row is not "
                              "confused with the shipped one")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="how the argmax labels become segments: b-honouring "
-                             "opens a segment only on a B, b-ignoring makes one "
-                             "segment of any run of labels that are not O, "
-                             "i-runs-kept cuts those runs at a B. Not given: the "
-                             "decoder kept with the model (a checkpoint of ours "
-                             "keeps the one of its training run; the shipped "
-                             "model stands for b-ignoring), else b-honouring. "
-                             "'2023' and 'upstream' are the earlier names of "
-                             "b-honouring and b-ignoring")
+                        help=f"how the argmax labels become segments ({decoders_help()}). "
+                             f"Not given: the decoder kept with the model (a "
+                             f"checkpoint of ours keeps the one of its training "
+                             f"run; the shipped model stands for b-ignoring), else "
+                             f"b-honouring")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     if args.dataset == "dgs_corpus":

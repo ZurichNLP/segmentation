@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
-from metrics import LEVELS
+from metrics import DECODERS, LEVELS
 
 #: The reference rows drawn beside ours, by validation set: the committed validation
 #: predictions of the 2023 model and of the shipped 2026 model, relative to
@@ -56,18 +56,13 @@ CAPTION = {
                 "decoding, which ignores B, exactly as benchmarked.",
 }
 
-#: The caption of the row "ours", by the decoder that made its segments
-#: (`../metrics/decoders.py`): the row is only readable with it.
+#: The caption of the row "ours", by the decoder that made its segments: its name, where
+#: it is published, and its rule (`../metrics/decoders.py`). The row is only readable
+#: with it.
 PRED_CAPTION = {
-    "b-honouring": "ours — our model's argmax, decoded with b-honouring (Moryossef & "
-                   "Jiang 2023, Algorithm 1): a segment opens only on a B, and a B "
-                   "closes the open segment and opens the next.",
-    "b-ignoring": "ours — our model's argmax, decoded with b-ignoring: any run of "
-                  "frames that are not O is one segment, and B is not read.",
-    "i-runs-kept": "ours — our model's argmax, decoded with i-runs-kept: any run of "
-                   "frames that are not O, cut where a B closes one segment and "
-                   "opens the next.",
-}
+    name: (f"ours — our model's argmax, decoded with {name}"
+           + (f" ({decoder.source})" if decoder.source else "") + f": {decoder.rule}.")
+    for name, decoder in DECODERS.items()}
 
 
 def caption_of(row: str, records: list[dict]) -> str:
@@ -349,18 +344,17 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
 
 
 def main() -> None:
-    from metrics import decoder_names
+    from metrics import decoder_names, decoders_help
 
     from experiments.train import figure_sets, registry
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="run directory name under dist/")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="the decoder of the row 'ours'. Not given: the decoder "
-                             "kept in the checkpoint, else b-honouring. '2023' and "
-                             "'upstream' are the earlier names of b-honouring and "
-                             "b-ignoring. With --reuse the cached segments are "
-                             "drawn as they were decoded")
+                        help=f"the decoder of the row 'ours' ({decoders_help()}). Not "
+                             f"given: the decoder kept in the checkpoint, else "
+                             f"b-honouring. With --reuse the cached segments are "
+                             f"drawn as they were decoded")
     parser.add_argument("--datasets", default="youtube_25,dgs_corpus",
                         help="comma-separated validation datasets, one plot each, "
                              f"among {', '.join(figure_sets(registry()))}")

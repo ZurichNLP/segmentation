@@ -154,7 +154,7 @@ def project_parser() -> argparse.ArgumentParser:
     `main()` takes them out of the command line before upstream's `args.py`
     parses the rest. Each option is one `add_argument` here, and nowhere else.
     """
-    from metrics import decoder_names
+    from metrics import decoder_names, decoders_help
 
     ours = argparse.ArgumentParser(add_help=False)
     ours.add_argument("--phrase", default="glosses", choices=["glosses", "sentence"])
@@ -233,14 +233,12 @@ def project_parser() -> argparse.ArgumentParser:
                            "and needs both heads; sign_mf1s and phrase_mf1s "
                            "select on one level while both are trained)")
     ours.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                      help="the decoder of the run: how predicted labels become "
-                           "segments at validation, and so what the selection "
-                           "metric is computed on. b-honouring (default) opens a "
-                           "segment only on a B; b-ignoring makes one segment of "
-                           "any run of labels that are not O; i-runs-kept cuts "
-                           "those runs at a B. The name is kept in the "
-                           "checkpoint, where predict_2026.py, "
-                           "eval_youtube.py and plot_segmentation.py read it")
+                      help=f"the decoder of the run: how predicted labels become "
+                           f"segments at validation, and so what the selection "
+                           f"metric is computed on ({decoders_help()}). Default "
+                           f"b-honouring. The name is kept in the checkpoint, where "
+                           f"predict_2026.py, eval_youtube.py and "
+                           f"plot_segmentation.py read it")
     ours.add_argument("--num-workers", type=int, default=None,
                       help="dataloader workers (upstream hardcodes 8). Default "
                            "is min(32, CPUs allocated to this job): reading is "

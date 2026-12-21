@@ -105,7 +105,7 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
 
 
 def main() -> None:
-    from metrics import decoder_names
+    from metrics import decoder_names, decoders_help
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="run directory under dist/")
@@ -117,10 +117,9 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="how the argmax labels become segments. Not given: "
-                             "the decoder kept in the checkpoint, else "
-                             "b-honouring. '2023' and 'upstream' are the earlier "
-                             "names of b-honouring and b-ignoring")
+                        help=f"how the argmax labels become segments ({decoders_help()}). "
+                             f"Not given: the decoder kept in the checkpoint, else "
+                             f"b-honouring")
     parser.add_argument("--json", type=Path, default=None,
                         help="also write the scores here, keyed by set — what "
                              "add_result_row.py reads")

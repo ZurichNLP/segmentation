@@ -61,7 +61,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from benchmark.prediction_file import decoder_named, unrle
-from metrics import decoder_names, get_decoder
+from metrics import decoder_names, decoders_help, get_decoder
 
 
 def refusal(payload: dict) -> str | None:
@@ -141,9 +141,8 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("predictions", nargs="+", type=Path)
     parser.add_argument("--decode", required=True, choices=decoder_names(aliases=True),
-                        help="the decoder of the new segments. '2023' and 'upstream' "
-                             "are the earlier names of b-honouring and b-ignoring; "
-                             "the file gets the name of today")
+                        help=f"the decoder of the new segments ({decoders_help()}); "
+                             f"the file gets the name of today")
     parser.add_argument("--dry-run", action="store_true",
                         help="say what would change and write nothing")
     args = parser.parse_args()

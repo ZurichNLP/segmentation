@@ -63,8 +63,9 @@ import numpy as np  # noqa: E402
 
 from benchmark.prediction_file import unrle
 from metrics import LEVELS as LEVEL_NAMES
-from metrics import (aggregate, decoder_names, frame_scores,  # noqa: E402
-                     get_decoder, mf1s_from_counts, on_time_grid, segment_scores)
+from metrics import (aggregate, decoder_names, decoders_help,  # noqa: E402
+                     frame_scores, get_decoder, mf1s_from_counts, on_time_grid,
+                     segment_scores)
 
 LEVELS = tuple(LEVEL_NAMES.values())  # ours: sign, phrase
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
@@ -299,12 +300,11 @@ def main() -> None:
                              "clip set of the 2023 paper, which included them; "
                              "the default drops them (14 of 17 DGS test clips)")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="decode the stored frame labels again with this "
-                             "decoder and score those segments, in place of the "
-                             "segments stored in the file. Not given: the stored "
-                             "segments. '2023' and 'upstream' are the earlier "
-                             "names of b-honouring and b-ignoring. A file with "
-                             "thresholds, as the 2023 models have, is refused")
+                        help=f"decode the stored frame labels again with this "
+                             f"decoder and score those segments, in place of the "
+                             f"segments stored in the file ({decoders_help()}). Not "
+                             f"given: the stored segments. A file with thresholds, "
+                             f"as the 2023 models have, is refused")
     parser.add_argument("--mean", action="store_true",
                         help="also print the mean of the files: one row of their "
                              "unrounded values, rounded once. The row of an "

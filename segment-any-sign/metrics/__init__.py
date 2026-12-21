@@ -8,6 +8,7 @@ from metrics.decoders import (
     IRunsKept,
     choose_decoder,
     decoder_names,
+    decoders_help,
     get_decoder,
 )
 from metrics.labels import BIO_2026_TO_OURS, LEVELS
@@ -45,6 +46,7 @@ __all__ = [
     "bio_to_segments",
     "choose_decoder",
     "decoder_names",
+    "decoders_help",
     "evaluate_level",
     "frame_f1",
     "frame_f1_micro",
