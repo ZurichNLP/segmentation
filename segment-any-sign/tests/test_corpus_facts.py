@@ -71,6 +71,12 @@ def test_levels_auto_of_two_datasets_are_the_union_of_their_levels(monkeypatch):
 
 @needs(*UPSTREAM)
 @pytest.mark.usefixtures("project")
+def test_a_youtube_run_without_max_steps_gets_the_default_of_every_dataset(monkeypatch):
+    assert start_training(monkeypatch, "--datasets", "youtube_25")["args"]["max_steps"] == 5000
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
 @pytest.mark.parametrize("report", [True, False])
 def test_the_data_report_is_written_for_a_corpus_whose_adapter_asks_for_it(report, monkeypatch):
     from experiments import train

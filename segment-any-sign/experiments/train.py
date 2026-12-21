@@ -87,6 +87,10 @@ The full metric set from `../metrics/` is logged on **both** train and validatio
 under matching names, so W&B can overlay the two curves — see
 [`validation_metrics.py`](validation_metrics.py).
 
+The budget of a run is `--max-steps` optimiser steps, 5,000 by default for every
+dataset (DGS's 500 epochs); a pretraining run on YouTube-SL-25 gives its own
+(`pretrain_youtube.slurm`: 40,000). `--epochs` is derived from it.
+
 Validation runs on a step schedule, every `--val-every` steps: by default 1% of
 the run, and at least once an epoch. The best checkpoint maximises
 `validation_mean_mf1s` — see `--select-on`. A run folder keeps two
@@ -186,8 +190,9 @@ def project_parser() -> argparse.ArgumentParser:
                            "datasets — DGS gives 10 steps/epoch, YouTube ~600, so "
                            "'epochs' means nothing between them. --epochs is "
                            "derived from this so OneCycle spans exactly the run. "
-                           "Default 10,000 when pretraining on youtube_25, else "
-                           "5,000 (which is DGS's 500 epochs)")
+                           "Default 5,000 for every dataset (which is DGS's 500 "
+                           "epochs); a pretraining run on youtube_25 gives its "
+                           "own, as pretrain_youtube.slurm does (40,000)")
     ours.add_argument("--early-stop", choices=["on", "off"], default="off",
                       help="stop when the selection metric plateaus. Off by "
                            "default: OneCycle anneals over --epochs, so stopping "
@@ -454,7 +459,6 @@ def main() -> None:
     # subtitle cues are translation units, so it supervises phrases only, and the
     # sign head must be left out rather than fed empty labels. With no registered
     # training dataset, `both`: upstream refuses the name where the data is built.
-    pretraining = "youtube_25" in args.datasets.split(",")
     levels = mine.levels
     if levels == "auto":
         annotated = tuple(level for level in ("sign", "sentence")
@@ -493,12 +497,11 @@ def main() -> None:
             f"not among those the run trains (--levels {levels}) and {val_names[0]}, the "
             f"first validation set, annotates. Choose another --select-on.")
     if mine.max_steps is None:
-        # YouTube is ~40x the data, so it gets a longer budget by default.
-        # 40k rather than more: across three pretraining runs the selected
-        # checkpoint landed at 16k-23k steps every time, including in a 100k run,
-        # and always while the learning rate was still high — the back half of
-        # each run never improved the selection metric. See README.md.
-        mine.max_steps = 40000 if pretraining else 5000
+        # One default for every dataset: DGS's 500 epochs. A pretraining run on
+        # YouTube, ~40x the data, gives its budget itself: pretrain_youtube.slurm
+        # passes 40k, since across three pretraining runs the selected checkpoint
+        # landed at 16k-23k steps every time, including in a 100k run. See README.md.
+        mine.max_steps = 5000
 
     # Defaults describe the current recipe, and each is pinned here even where it
     # matches upstream, so an upstream change cannot move it silently. The three
