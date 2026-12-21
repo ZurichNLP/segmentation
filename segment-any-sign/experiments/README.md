@@ -285,7 +285,7 @@ Both YouTube columns come from [`eval_youtube.py`](eval_youtube.py) on the writt
 
 **The sampling schedule (4 vs 3) is a wash in domain**: mF1S +0.005 filtered and −0.008 raw, frame F1 −0.003, `%` nearer 1 (1.23 against 1.30). Out of domain it gains frame F1 but drops DGS mF1S from 0.205 to 0.130, with `%` falling to 0.54 — it under-segments DGS. The 40k against 50k OneCycle length is a second difference between the two runs.
 
-Each run writes two figures per validation set whose clips `plot_segmentation.py` reads (`youtube_25`, `dgs_corpus`) beside its checkpoints, and logs them to W&B: `segments_<set>_phrase_120s.png` is two minutes of ribbons, `segments_<set>_phrase_1024f.png` one 1024-frame window with a keyframe strip and the subtitle text. See [`plot_segmentation.py`](plot_segmentation.py).
+Each run writes two figures per validation set whose adapter draws figures (`figures` in [`dataset_adapter.py`](dataset_adapter.py): `youtube_25` and `dgs_corpus`, not `signsuisse`) beside its checkpoints, and logs them to W&B: `segments_<set>_phrase_120s.png` is two minutes of ribbons, `segments_<set>_phrase_1024f.png` one 1024-frame window with a keyframe strip and the subtitle text. See [`plot_segmentation.py`](plot_segmentation.py).
 
 \* Their best YouTube-ASL row, Table 3 ([notes](../literature/2025-temporal-boundary-identification/)), scored on **their** YouTube-ASL split, not ours: ASL alone against our 56 languages, ResNet-101 over RGB and optical flow against MediaPipe pose, and their own decoding. Not a like-for-like score, but the only published point on subtitle-supervised YouTube segmentation.
 

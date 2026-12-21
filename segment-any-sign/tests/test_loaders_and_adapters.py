@@ -5,12 +5,15 @@ the splits its corpus has and refuses any other, and the adapters give the loade
 upstream's splits (`train`, `dev`, `test`) through one table, `LOADER_SPLITS`. And one
 shape of a clip, whatever the corpus: `clip_specs` of each loader gives `id`,
 `pose_path`, `fps` and `spans`, the sign and phrase spans in seconds. And one
-constructor of an adapter, `ProjectDataset`'s, which makes upstream's items of them.
+constructor of an adapter, `ProjectDataset`'s, which makes upstream's items of them;
+an adapter is added by writing its module, which registers its dataset.
 
     cd segment-any-sign && pytest tests/test_loaders_and_adapters.py
 """
 
 import pytest
+
+from tests.project_files import ROOT
 
 # `youtube`, a corpus of three videos written by hand, and the paths file pointing at it
 from tests.test_locations import UPSTREAM, needs, youtube
@@ -145,3 +148,18 @@ def test_an_adapter_that_names_only_its_loader_call_gets_the_settings_and_the_it
               "glosses": [], "sentences": [{"start": 1500.0, "end": 2000.0}]}]
     assert dataset.items == items
     assert built(limit=2).items == items[1:]
+
+
+@needs(*UPSTREAM)
+@pytest.mark.parametrize("module", sorted(path.stem for path in (ROOT / "experiments").glob("*_dataset.py")))
+def test_every_adapter_module_registers_a_dataset(module):
+    """`train.registry` imports every `experiments/*_dataset.py` and names none of them."""
+    import importlib
+
+    from experiments.train import registry
+
+    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
+
+    importlib.import_module(f"experiments.{module}")
+    assert any(cls.__module__ == f"experiments.{module}" for cls in DATASET_REGISTRY.values())
+    assert set(DATASET_REGISTRY.values()) <= set(registry().values())

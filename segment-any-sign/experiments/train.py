@@ -1325,22 +1325,30 @@ def joined(values: list):
 
 
 def registry() -> dict:
-    """Upstream's dataset registry, with our adapters in it: importing an adapter registers it."""
-    from experiments import dgs_dataset, signsuisse_dataset, youtube_dataset
+    """Upstream's dataset registry, with our adapters in it.
+
+    Every module `experiments/*_dataset.py` is an adapter, and importing it registers
+    its dataset (`register_dataset`): an adapter is added by writing its module, and no
+    list names them. The imports stay inside this function, so that this module
+    imports without torch.
+    """
+    import importlib
+
     from sign_language_segmentation.datasets.common import DATASET_REGISTRY
 
+    for module in sorted(Path(__file__).parent.glob("*_dataset.py")):
+        importlib.import_module(f"experiments.{module.stem}")
     return DATASET_REGISTRY
 
 
 def figure_sets(names) -> list[str]:
     """The validation sets among `names` whose figures a run draws.
 
-    Those whose clips `plot_segmentation.py` reads, its `DATASETS`; it refuses any
-    other name.
+    Those whose adapter says so (`figures`, dataset_adapter.py); `plot_segmentation.py`
+    refuses any other name.
     """
-    from experiments.plot_segmentation import DATASETS
-
-    return [name for name in names if name in DATASETS]
+    registered = registry()
+    return [name for name in names if getattr(registered.get(name), "figures", False)]
 
 
 def plot_references(root: Path, split: str) -> list:

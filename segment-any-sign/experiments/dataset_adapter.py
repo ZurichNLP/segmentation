@@ -24,8 +24,9 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
   * the facts of the corpus that `train.py` reads, so that it decides nothing by the
     name of a dataset: `corpus()`, the folder of the corpus in the paths file, and
     `data_loader`, its loader, both recorded by a run that trains on it;
-    `data_report`, whether `data_stats.py` describes the corpus; and `scorer()`, what
-    scores a run on the set when training ends.
+    `data_report`, whether `data_stats.py` describes the corpus; `scorer()`, what
+    scores a run on the set when training ends; and `figures`, whether a run draws
+    figures of the set (`plot_segmentation.py`).
   * `__getitem__`: a training window under our frame-rate augmentation, tempo
     stretch or frame dropout comes from `fps_augment.load_item`, so that no
     trick moves a frame against its label; any other item is upstream's.
@@ -68,6 +69,10 @@ class ProjectDataset(BaseSegmentationDataset):
     #: True when `experiments/data_stats.py` describes the corpus, so that a run that
     #: trains on it writes the data report
     data_report = False
+
+    #: True when a run draws figures of the validation clips of the set
+    #: (`plot_segmentation.py`, through `clip_specs`)
+    figures = True
 
     @classmethod
     def corpus(cls) -> str | None:

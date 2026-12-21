@@ -38,6 +38,7 @@ class SignSuisseDataset(ProjectDataset):
     dataset_name = "signsuisse"
     levels = ("sign",)
     evaluation_only = True
+    figures = False
     data_loader = "datasets/signsuisse/load.py"
 
     @classmethod
