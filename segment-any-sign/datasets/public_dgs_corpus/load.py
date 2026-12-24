@@ -48,6 +48,7 @@ import os
 import subprocess
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import paths
@@ -103,23 +104,35 @@ def git_show(ref: str, path: str) -> bytes:
 #: flow and 3D hand normalisation, as v2023's job scripts trained the E4 models.
 V2023_MODELS = {"model_E1s-1.pth": False, "model_E4s-1.pth": True, "model.pth": False}
 
-#: where the weights of the 2023 models are kept, outside version control
+#: where the files of the tag `v2023` that the 2023 scripts read are kept, outside version
+#: control: the weights of its models, and its decoder
 V2023_CACHE = CACHE / "v2023"
 
 
-def v2023_model(name: str) -> Path:
-    """The weights of the 2023 model `name`, written from the tag `v2023` on first use.
+def v2023_file(blob: str) -> Path:
+    """The file `blob` of the tag `v2023`, kept in `V2023_CACHE` under its own name.
 
-    A fresh clone has none: the file is read from the tag with `git_show` and kept in
-    `V2023_CACHE`. A file already there is left as it is.
+    A fresh clone has none: on first use the file is read from the tag with `git_show`,
+    written to a temporary file of a name of its own in that folder, and renamed over the
+    name. So a write that is killed, or two jobs that start together, leave under the name
+    the whole file or nothing; a temporary file a kill leaves is never read. A file
+    already there is left as it is.
     """
+    path = V2023_CACHE / Path(blob).name
+    if not path.exists():
+        data = git_show("v2023", blob)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.part")
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    return path
+
+
+def v2023_model(name: str) -> Path:
+    """The weights of the 2023 model `name`, from the tag `v2023` (`v2023_file`)."""
     if name not in V2023_MODELS:
         raise ValueError(f"no 2023 model {name!r}: {', '.join(V2023_MODELS)}")
-    path = V2023_CACHE / name
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(git_show("v2023", f"sign_language_segmentation/dist/{name}"))
-    return path
+    return v2023_file(f"sign_language_segmentation/dist/{name}")
 
 
 def vendor_v2023() -> None:

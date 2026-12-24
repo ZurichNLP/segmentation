@@ -32,8 +32,9 @@ The output directory is named after the **sign** thresholds, since sign-level
 evaluation is the purpose here.
 
 Model + decoder are extracted from the v2023 git tag on first run and cached, so
-neither the 6.8 MB checkpoint nor the old source lands in this repo. The model comes
-through `v2023_model` of `../public_dgs_corpus/load.py`, which `predict_2023.py` uses too.
+neither the 6.8 MB checkpoint nor the old source lands in this repo. Both come through
+`v2023_file` of `../public_dgs_corpus/load.py`, the model by its `v2023_model`, which
+`predict_2023.py` uses too.
 
 Annotation scheme
 -----------------
@@ -88,19 +89,7 @@ from datasets.signsuisse.load import POSE_FOLDER, SIGN_MANUAL_TIER, VIDEO_FOLDER
 SIGN_AUTO_TIER = "SIGN_AUTO"
 SENTENCE_AUTO_TIER = "SENTENCE_AUTO"
 
-V2023_TAG = "v2023"
 DECODER_BLOB = "sign_language_segmentation/src/utils/probs_to_segments.py"
-
-
-def find_repo_root() -> Path:
-    for base in [Path(__file__).resolve().parent, *Path(__file__).resolve().parents]:
-        if (base / "sign_language_segmentation").is_dir():
-            return base
-    raise RuntimeError("cannot locate the segmentation repo root")
-
-
-REPO_ROOT = find_repo_root()
-CACHE_DIR = REPO_ROOT / ".cache" / "v2023"
 
 
 def default_out_dir(poses: Path, tag: str, b: float, o: float) -> Path:
@@ -113,18 +102,9 @@ def default_out_dir(poses: Path, tag: str, b: float, o: float) -> Path:
     return poses.parent / "example_segmentation" / f"v2023_{tag}_{int(b)}_{int(o)}"
 
 
-def extract_from_tag(blob: str, destination: Path) -> Path:
-    """Pull a file out of the v2023 tag, caching it outside version control."""
-    if destination.exists():
-        return destination
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(dgs_load.git_show(V2023_TAG, blob))
-    return destination
-
-
 def load_decoder():
     """Import the v2023 probs_to_segments without installing the old package."""
-    path = extract_from_tag(DECODER_BLOB, CACHE_DIR / "probs_to_segments.py")
+    path = dgs_load.v2023_file(DECODER_BLOB)
     spec = importlib.util.spec_from_file_location("probs_to_segments_v2023", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
