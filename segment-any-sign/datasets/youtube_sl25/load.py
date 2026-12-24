@@ -92,7 +92,7 @@ def parse_vtt(path: str) -> list[dict]:
         start = _seconds(*match.groups()[:4])
         end = _seconds(*match.groups()[4:])
         if end > start:
-            cues.append({"start_time": start, "end_time": end, "glosses": [],
+            cues.append({"start_time": start, "end_time": end,
                          "text": " ".join(body.split())})
     cues.sort(key=lambda c: c["start_time"])
     return cues
