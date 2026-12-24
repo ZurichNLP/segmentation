@@ -49,7 +49,7 @@ def split_stats(split: str, phrase: str = "glosses") -> dict:
     sign_dur, phrase_dur = [], []
     problems: list[str] = []
 
-    for spec in dgs_data.clip_specs_native(LOADER_SPLITS[split]):
+    for spec in dgs_data.clip_specs(LOADER_SPLITS[split], phrase=phrase):
         videos += 1
         docs.add(dgs_data.document_id(spec["id"].rsplit("_", 1)[0]))
         frames += spec["total_frames"]
@@ -57,7 +57,7 @@ def split_stats(split: str, phrase: str = "glosses") -> dict:
         seconds += duration
         fps_seen[spec["fps"]] += 1
 
-        spans = dgs_data.sign_phrase_spans(spec["sentences"], phrase=phrase)
+        spans = spec["spans"]
         if not spans["sign"]:
             unannotated += 1
         n_sign.append(len(spans["sign"]))
