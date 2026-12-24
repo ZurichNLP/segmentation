@@ -333,8 +333,6 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
 def main() -> None:
     from metrics import decoder_names, decoders_help
 
-    from experiments.train import figure_sets, registry
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="run directory name under dist/")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
@@ -344,7 +342,8 @@ def main() -> None:
                              f"drawn as they were decoded")
     parser.add_argument("--datasets", default="youtube_25,dgs_corpus",
                         help="comma-separated validation datasets, one plot each, "
-                             f"among {', '.join(figure_sets(registry()))}")
+                             "among those whose adapter draws figures (`figures` in "
+                             "experiments/dataset_adapter.py); any other is refused")
     parser.add_argument("--clips", type=int, default=20,
                         help="clips per dataset")
     parser.add_argument("--which", default="best", choices=["best", "last"])
