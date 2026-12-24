@@ -10,11 +10,11 @@ give exactly what upstream's forward gives.
 
 import pytest
 
+from tests.test_decoder_use import SMALL
 from tests.test_locations import UPSTREAM, needs
 
-#: a model small enough to build in a test, whose transformer takes chunks of 16 frames
-SMALL = {"pose_dims": (50, 3), "hidden_dim": 64, "encoder_depth": 1, "attn_nhead": 4,
-         "num_frames": 16}
+#: the small model of test_decoder_use.py, whose transformer takes chunks of 16 frames
+CHUNKED = {**SMALL, "num_frames": 16}
 
 
 @needs(*UPSTREAM)
@@ -34,7 +34,7 @@ def test_an_unpadded_batch_takes_upstreams_path(batch, frames, training):
     from sign_language_segmentation.model.model import PoseTaggingModel
 
     torch.manual_seed(0)
-    upstream = PoseTaggingModel(**SMALL, attn_dropout=0.0)
+    upstream = PoseTaggingModel(**CHUNKED, attn_dropout=0.0)
     masked = enable_masking(copy.deepcopy(upstream))
     upstream.train(training)
     masked.train(training)
