@@ -202,7 +202,9 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     configuration, or None when it keeps none (`stored_decode` above). That is
     the second place a script looks for its decoder, after its own `--decode`.
     And with `stored_velocity`, whether its input has velocity as its configuration
-    keeps it, or None when it keeps none, which `takes_velocity` reads.
+    keeps it, or None when it keeps none, which `takes_velocity` reads. A kept value that
+    `pose_dims` contradicts stops the load (`takes_velocity`), so a script that loads a
+    model stops before its first clip.
     """
     import torch
 
@@ -215,33 +217,29 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     if path.suffix != ".ckpt":
         model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
         config = stored_config(path)
-        model.stored_decode, model.stored_velocity = config.get("decode"), config.get("velocity")
-        return model
-
-    state = torch.load(path, map_location=device, weights_only=False)
-    # read here, from the file: the loaded model does not keep the keys
-    config = state.get("hyper_parameters", {})
-    stored = config.get("decode")
-    dropped = [key for key in TRAINING_ONLY_KEYS if key in state["state_dict"]]
-    for key in dropped:
-        state["state_dict"].pop(key)
-    if not dropped:
-        model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
-        model.stored_decode, model.stored_velocity = stored, config.get("velocity")
-        return model
-
-    # load_from_checkpoint only takes a path, so the trimmed state goes via a
-    # sibling file that is removed whether or not the load succeeds
-    patched = path.parent / f".{path.stem}.load.ckpt"
-    torch.save(state, patched)
-    try:
-        model = PoseTaggingModel.load_from_checkpoint(checkpoint_path=str(patched),
-                                                      map_location=device)
-    finally:
-        patched.unlink(missing_ok=True)
-    print(f"dropped training-only keys: {', '.join(dropped)}")
-    model = enable_masking(model.to(device).eval())
-    model.stored_decode, model.stored_velocity = stored, config.get("velocity")
+    else:
+        state = torch.load(path, map_location=device, weights_only=False)
+        # read here, from the file: the loaded model does not keep the keys
+        config = state.get("hyper_parameters", {})
+        dropped = [key for key in TRAINING_ONLY_KEYS if key in state["state_dict"]]
+        for key in dropped:
+            state["state_dict"].pop(key)
+        if not dropped:
+            model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
+        else:
+            # load_from_checkpoint only takes a path, so the trimmed state goes via a
+            # sibling file that is removed whether or not the load succeeds
+            patched = path.parent / f".{path.stem}.load.ckpt"
+            torch.save(state, patched)
+            try:
+                model = PoseTaggingModel.load_from_checkpoint(checkpoint_path=str(patched),
+                                                              map_location=device)
+            finally:
+                patched.unlink(missing_ok=True)
+            print(f"dropped training-only keys: {', '.join(dropped)}")
+            model = enable_masking(model.to(device).eval())
+    model.stored_decode, model.stored_velocity = config.get("decode"), config.get("velocity")
+    takes_velocity(model)
     return model
 
 

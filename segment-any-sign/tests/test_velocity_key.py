@@ -3,7 +3,8 @@
 A run keeps `--velocity` as the hyperparameter `velocity` of every checkpoint
 (`ValidationMetricsModel`); `load_checkpoint` of benchmark/predict_2026.py reads it from
 the file, and `takes_velocity` gives a model its input from it, from `pose_dims` for a
-model that keeps none, and refuses a kept value that `pose_dims` contradicts.
+model that keeps none, and refuses a kept value that `pose_dims` contradicts: when the
+model is loaded, so that a script stops before its first clip.
 
     cd segment-any-sign && pytest tests/test_velocity_key.py
 """
@@ -114,3 +115,21 @@ def test_a_run_keeps_its_velocity_option_in_its_checkpoints(option, dims, tmp_pa
 
     start_training(monkeypatch, "--velocity", option, training=training)
     assert written[0]["velocity"] == (option == "on")
+
+
+@needs(*UPSTREAM)
+def test_eval_youtube_stops_on_a_checkpoint_whose_velocity_contradicts_its_pose_dims(
+        tmp_path, monkeypatch):
+    """Before any clip: the error is not taken for one more clip that cannot be scored."""
+    import torch
+    from experiments import eval_youtube
+    from experiments.validation_metrics import ValidationMetricsModel
+
+    monkeypatch.setattr(ValidationMetricsModel, "velocity", None)
+    path = checkpoint_of(ValidationMetricsModel(**SMALL), tmp_path / "best.ckpt")
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    state["hyper_parameters"]["velocity"] = True     # its pose_dims, (50, 3), have none
+    torch.save(state, path)
+
+    with pytest.raises(ValueError, match="velocity=True.*pose_dims"):
+        eval_youtube.score(path, dev_filter=False, device="cpu")
