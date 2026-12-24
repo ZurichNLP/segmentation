@@ -477,14 +477,15 @@ def evaluate_level(segments: Sequence[Segment], segments_gold: Sequence[Segment]
             "mf1s_counts": scored["mf1s_counts"]}
 
 
-def aggregate(per_clip: Sequence[dict]) -> dict:
+def aggregate(per_clip: Sequence[dict],
+              keys: Sequence[str] = ("frame_f1", "frame_f1_micro", "iou", "percentage")) -> dict:
     """Combine per-clip results into the numbers that go in the table.
 
-    `frame_f1`, `iou` and `percentage` are averaged over clips, as in the 2023
-    evaluation. `mf1s` is aggregated **micro**, by summing counts across clips,
-    as in Renz et al.
+    The values of `keys`, by default `frame_f1`, `frame_f1_micro`, `iou` and `percentage`,
+    are averaged over clips, as in the 2023 evaluation; a clip without one of them is an
+    error. `mf1s` is aggregated **micro**, by summing counts across clips, as in Renz et
+    al.
     """
-    keys = ("frame_f1", "frame_f1_micro", "iou", "percentage")
     if not per_clip:
         return {**{key: float("nan") for key in keys}, "mf1s": float("nan")}
 

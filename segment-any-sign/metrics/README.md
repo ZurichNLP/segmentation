@@ -14,7 +14,7 @@ aggregate(per_clip)
 
 The metric set of one clip comes from two functions, which every scorer calls: `frame_scores(pred_bio, gold_bio, labels)`, the frame F1 macro and micro of its labels, and `segment_scores(segments, segments_gold, length)`, its IoU, `%` and the counts of its mF1S. `score.py` calls them in time, on the grid of `on_time_grid`, with `labels=None`; validation during a run and `experiments/eval_youtube.py` in frames; `evaluate_level` is the two together.
 
-Always go through `aggregate`: it averages the frame F1s, `iou` and `percentage` over clips, but aggregates `mf1s` **micro** by summing counts across the corpus. Averaging per-clip `mf1s` yourself gives a different, non-comparable number.
+Always go through `aggregate`: it averages the frame F1s, `iou` and `percentage` over clips (or the keys it is given: validation passes `iou` and `percentage` for the decoders other than that of the run), but aggregates `mf1s` **micro** by summing counts across the corpus. Averaging per-clip `mf1s` yourself gives a different, non-comparable number.
 
 ## The metrics
 
@@ -106,7 +106,7 @@ This runs every test of the project, not only the tests of the metrics. The metr
 [`tests/test_predict_2026.py`](../tests/test_predict_2026.py) tests two functions of `predict_2026.py` that every user of the 2026 model shares: `takes_velocity`, and `gold_labels` against the gold of every committed file of that script.
 [`tests/test_corpus_facts.py`](../tests/test_corpus_facts.py) tests that `train.py` reads the facts of a corpus from the adapter of its dataset, not from its name: the loader and folder a run records, the levels of `--levels auto`, the data report, and the script that scores a run when training ends; and that a YouTube run without `--max-steps` gets the default of every dataset.
 [`tests/test_clip_scores.py`](../tests/test_clip_scores.py) tests `frame_scores` and `segment_scores` against the metric functions called one by one.
-[`tests/test_validation_averages.py`](../tests/test_validation_averages.py) tests that validation during a run averages the values of its clips with `aggregate`, bit for bit, on values whose sum divided by their number is not their `np.mean`.
+[`tests/test_validation_averages.py`](../tests/test_validation_averages.py) tests that validation during a run averages the values of its clips with `aggregate`, bit for bit, for the decoder of the run and for the other decoders, on values whose sum divided by their number is not their `np.mean`.
 [`tests/test_prediction_file.py`](../tests/test_prediction_file.py) tests the format of a prediction file (`benchmark/prediction_file.py`): the run-length encoding, the order of the fields of a record, the names of the files, and the decoder of a file that names none.
 [`tests/test_v2023_model.py`](../tests/test_v2023_model.py) tests that the weights of a 2023 model are written from the tag `v2023` when they are missing, and left as they are when they are there, and that a write stopped before its rename leaves no file under the name.
 [`tests/test_dgs_filters.py`](../tests/test_dgs_filters.py) tests the filters both routes of the DGS loader apply: the excluded documents, which must be upstream's, the jokes, and the sentences kept for a signer.

@@ -12,8 +12,8 @@ So this subclass adds every metric from [`../metrics/`](../metrics/), computed a
 scores them in time (`README.md` of this folder says by how much the two differ).
 The values of the clips are averaged as `score.py` averages a table, with `aggregate`
 of `../metrics/`: frame F1, IoU and `%` are the `np.mean` of the per-clip values, and
-mF1S comes from the counts summed over the clips. The IoU and `%` of the other
-decoders are the same `np.mean`. It logs them beside upstream's —
+mF1S comes from the counts summed over the clips. The IoU, `%` and mF1S of the
+other decoders are averaged by `aggregate` too. It logs them beside upstream's —
 **on train as well as validation**, under matching names (`train_sign_iou` /
 `validation_sign_iou`, and so on) so W&B can overlay the two curves in one panel.
 
@@ -88,8 +88,7 @@ from sign_language_segmentation.utils.bio import BIO  # noqa: E402
 
 # upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2, and the names of the levels
 from metrics import (BIO_2026_TO_OURS, DECODERS, LEVELS,  # noqa: E402
-                     aggregate, choose_decoder, frame_scores, mf1s_from_counts,
-                     segment_scores)
+                     aggregate, choose_decoder, frame_scores, segment_scores)
 
 from experiments.masked_model import (masked_encode, masked_forward,  # noqa: E402
                                       use_masked_batchnorm)
@@ -109,12 +108,23 @@ CLASSES = ("O", "B", "I")
 #: of `metrics` reads them
 PER_CLIP = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s_counts")
 
+#: the per-clip values of a level under each other decoder: those of `segment_scores`,
+#: since no decoder moves the frame F1
+OTHER_PER_CLIP = ("iou", "percentage", "mf1s_counts")
+
 
 def _empty() -> dict:
-    # "others" holds, by decoder name, IoU, % and mF1S counts of the decoders
-    # that are not the decoder of the run. It stays empty outside validation.
+    # "others" holds, by decoder name, the values of each clip (OTHER_PER_CLIP) under
+    # the decoders that are not the decoder of the run. It stays empty outside
+    # validation.
     return {our: {**{key: [] for key in PER_CLIP}, "confusion": None, "others": {}}
             for our in LEVELS.values()}
+
+
+def _clips(lists: dict, keys) -> list[dict]:
+    """The values of each clip, from `lists`, which holds for each key one list with an
+    entry for each clip: the records `aggregate` averages."""
+    return [dict(zip(keys, clip)) for clip in zip(*(lists[key] for key in keys))]
 
 
 class ValidationMetricsModel(PoseTaggingModel):
@@ -331,14 +341,10 @@ class ValidationMetricsModel(PoseTaggingModel):
                         if name == self.decoder.name:
                             continue
                         other = bucket["others"].setdefault(
-                            name, {"iou": [], "percentage": [], "counts": None})
-                        scored = segment_scores(decoder.decode(pred_bio), gold_segments,
-                                                num_frames)
-                        other["iou"].append(scored["iou"])
-                        other["percentage"].append(scored["percentage"])
-                        counts = scored["mf1s_counts"]
-                        other["counts"] = counts if other["counts"] is None \
-                            else other["counts"] + counts
+                            name, {key: [] for key in OTHER_PER_CLIP})
+                        for key, value in segment_scores(decoder.decode(pred_bio),
+                                                         gold_segments, num_frames).items():
+                            other[key].append(value)
 
     def step(self, batch, name: str):
         """Upstream's step, restricted to the heads that carry supervision.
@@ -401,8 +407,7 @@ class ValidationMetricsModel(PoseTaggingModel):
                 continue
             # np.mean of the per-clip values; mF1S aggregated micro over the corpus,
             # from the summed counts, never averaged per clip
-            averaged = aggregate([dict(zip(PER_CLIP, clip))
-                                  for clip in zip(*(bucket[key] for key in PER_CLIP))])
+            averaged = aggregate(_clips(bucket, PER_CLIP))
             for key in ("frame_f1", "frame_f1_micro", "iou", "percentage"):
                 self.log(f"{prefix}_{our}_{key}", averaged[key], prog_bar=False)
             ious[our] = averaged["iou"]
@@ -463,11 +468,12 @@ class ValidationMetricsModel(PoseTaggingModel):
                 if not other["iou"]:
                     continue
                 stem = f"decoders/{prefix}_{our}"
-                # the same mean as the decoder of the run, `aggregate`'s
-                self.log(f"{stem}_iou_{name}", float(np.mean(other["iou"])))
-                self.log(f"{stem}_percentage_{name}", float(np.mean(other["percentage"])))
-                # micro over the corpus, as for the decoder of the run
-                self.log(f"{stem}_mf1s_{name}", mf1s_from_counts(other["counts"]))
+                # averaged as for the decoder of the run, by `aggregate`; mF1S micro
+                # over the corpus
+                averaged = aggregate(_clips(other, OTHER_PER_CLIP),
+                                     keys=("iou", "percentage"))
+                for key in ("iou", "percentage", "mf1s"):
+                    self.log(f"{stem}_{key}_{name}", averaged[key])
 
     def _log_classes(self, collected: dict, prefix: str) -> None:
         """Per-class shares and scores, under a `classes/` prefix of their own.

@@ -578,7 +578,7 @@ def test_validation_also_scores_the_other_decoders(monkeypatch):
         for name in others:
             assert others[name]["iou"] == [1.0]
             assert others[name]["percentage"] == [1.0]
-            assert mf1s_from_counts(others[name]["counts"]) == 1.0
+            assert mf1s_from_counts(sum(others[name]["mf1s_counts"])) == 1.0
 
 
 @needs(*UPSTREAM)
