@@ -655,7 +655,10 @@ def main() -> None:
     given = argparse.Namespace(**vars(mine))
     sys.argv = [sys.argv[0]] + rest
 
-    # register every dataset before anything asks the registry for one
+    # register every dataset before anything asks the registry for one; imported here,
+    # since the adapters import torch and this module imports without it
+    from experiments.dataset_adapter import figure_sets, registry
+
     registered = registry()
 
     from sign_language_segmentation.args import args
@@ -1375,33 +1378,6 @@ def joined(values: list):
     return ",".join(str(value) for value in values) or None
 
 
-def registry() -> dict:
-    """Upstream's dataset registry, with our adapters in it.
-
-    Every module `experiments/*_dataset.py` is an adapter, and importing it registers
-    its dataset (`register_dataset`): an adapter is added by writing its module, and no
-    list names them. The imports stay inside this function, so that this module
-    imports without torch.
-    """
-    import importlib
-
-    from sign_language_segmentation.datasets.common import DATASET_REGISTRY
-
-    for module in sorted(Path(__file__).parent.glob("*_dataset.py")):
-        importlib.import_module(f"experiments.{module.stem}")
-    return DATASET_REGISTRY
-
-
-def figure_sets(names) -> list[str]:
-    """The validation sets among `names` whose figures a run draws.
-
-    Those whose adapter says so (`figures`, dataset_adapter.py); `plot_segmentation.py`
-    refuses any other name.
-    """
-    registered = registry()
-    return [name for name in names if getattr(registered.get(name), "figures", False)]
-
-
 def plot_references(root: Path, datasets) -> list:
     """`--reference` arguments of `plot_segmentation.py` for the sets drawn, `datasets`.
 
@@ -1466,6 +1442,8 @@ def evaluate_best_checkpoint(run_dir: Path, phrase: str, split: str,
               f"({checkpoint.name}); others: {[c.name for c in candidates[:-1]]}")
 
     from benchmark.prediction_file import run_file_name, run_id
+
+    from experiments.dataset_adapter import figure_sets, registry
 
     registered = registry()
     here = Path(__file__).resolve().parent

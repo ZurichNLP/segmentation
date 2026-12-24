@@ -34,10 +34,13 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
 `to_ms` turns the spans of the project's loaders, in seconds, into the
 milliseconds upstream takes, and `LOADER_SPLITS` upstream's split names (`train`,
 `dev`, `test`) into those every loader takes (`train`, `validation`, `test`).
+`registry` gives upstream's registry with every adapter in it, for `train.py` and the
+figures, and `figure_sets` the sets among some names whose figures a run draws.
 """
 
 from __future__ import annotations
 
+import importlib
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -47,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import torch
 from datasets.poses import pose_meta
 
-from sign_language_segmentation.datasets.common import BaseSegmentationDataset, Split
+from sign_language_segmentation.datasets.common import DATASET_REGISTRY, BaseSegmentationDataset, Split
 from sign_language_segmentation.utils.bio import BIO
 
 #: upstream's split names (`Split`) -> the names every loader of `datasets/` takes
@@ -179,3 +182,24 @@ class ProjectDataset(BaseSegmentationDataset):
 def to_ms(spans) -> list[dict[str, float]]:
     """Spans in seconds (`start_time`, `end_time`) as upstream's spans in milliseconds."""
     return [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000} for s in spans]
+
+
+def registry() -> dict:
+    """Upstream's dataset registry, with our adapters in it.
+
+    Every module `experiments/*_dataset.py` is an adapter, and importing it registers
+    its dataset (`register_dataset`): an adapter is added by writing its module, and no
+    list names them.
+    """
+    for module in sorted(Path(__file__).parent.glob("*_dataset.py")):
+        importlib.import_module(f"experiments.{module.stem}")
+    return DATASET_REGISTRY
+
+
+def figure_sets(names) -> list[str]:
+    """The validation sets among `names` whose figures a run draws.
+
+    Those whose adapter says so (`figures`); `plot_segmentation.py` refuses any other name.
+    """
+    registered = registry()
+    return [name for name in names if getattr(registered.get(name), "figures", False)]

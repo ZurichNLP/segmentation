@@ -22,8 +22,7 @@ from tests.test_train_outputs import start_training
 
 def stand_in(monkeypatch, name: str, **facts):
     """An adapter of both levels registered as `name`, with `facts`; it reads no data."""
-    from experiments.dataset_adapter import ProjectDataset
-    from experiments.train import registry
+    from experiments.dataset_adapter import ProjectDataset, registry
 
     adapter = type("ByHand", (ProjectDataset,), {"dataset_name": name, **facts})
     monkeypatch.setitem(registry(), name, adapter)

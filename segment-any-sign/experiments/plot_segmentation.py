@@ -233,7 +233,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     """Run the model over `clips` validation videos and return plot records.
 
     `dataset` is a registered dataset whose adapter draws figures (`figure_sets` of
-    train.py); its validation clips are those of the adapter's loader call
+    dataset_adapter.py); its validation clips are those of the adapter's loader call
     (`clip_specs`), with the phrase of `phrase` where the corpus has a choice. Any
     other name is refused, rather than drawn with another corpus's clips.
 
@@ -247,7 +247,7 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     reads it), and a model that is training carries it as `decoder`. Each record
     names the decoder under `decode`.
     """
-    from experiments.train import figure_sets, registry
+    from experiments.dataset_adapter import figure_sets, registry
 
     drawn = figure_sets(registry())
     if dataset not in drawn:

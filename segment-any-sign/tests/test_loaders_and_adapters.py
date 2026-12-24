@@ -153,10 +153,10 @@ def test_an_adapter_that_names_only_its_loader_call_gets_the_settings_and_the_it
 @needs(*UPSTREAM)
 @pytest.mark.parametrize("module", sorted(path.stem for path in (ROOT / "experiments").glob("*_dataset.py")))
 def test_every_adapter_module_registers_a_dataset(module):
-    """`train.registry` imports every `experiments/*_dataset.py` and names none of them."""
+    """`registry` imports every `experiments/*_dataset.py` and names none of them."""
     import importlib
 
-    from experiments.train import registry
+    from experiments.dataset_adapter import registry
 
     from sign_language_segmentation.datasets.common import DATASET_REGISTRY
 
