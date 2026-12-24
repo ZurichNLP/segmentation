@@ -277,11 +277,10 @@ def takes_velocity(model) -> bool:
     pose_dims = tuple(getattr(model.hparams, "pose_dims", SHIPPED_POSE_DIMS))
     if stored is None:
         return pose_dims[1] >= 6
-    # The stored value and `pose_dims` must agree. This check knows one extra input
-    # only, velocity: three values per joint (x, y, z) without it, six with it. It was
-    # written when velocity was the only extra input a model could take. If another kind
-    # of input is ever added to the model, change this check with it: otherwise it will
-    # refuse a correct model, or accept a wrong one.
+    # The stored value and `pose_dims` must agree.
+    # shortcut: knows one extra input, velocity (three values per joint without it, six
+    # with it); change this check when the model takes another kind of input, or it
+    # will refuse a correct model, or accept a wrong one.
     values = 6 if stored else 3
     if pose_dims[1] != values:
         raise ValueError(f"the model keeps velocity={stored}, which takes {values} values per "

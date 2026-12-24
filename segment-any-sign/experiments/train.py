@@ -8,8 +8,8 @@ filters and gold that [`../benchmark/`](../benchmark/) scores, and then calls
 
 `main()` resolves every option of a run first (`resolve_options`), then replaces the
 names of upstream's package that a run needs replaced (`patch_upstream`), then trains.
-This file still does many things, from the options of a run to its end; splitting it
-into modules by responsibility would be a refactor of its own, not done yet.
+This file does many things, from the options of a run to its end, in one module.
+Splitting it by responsibility is a separate refactor.
 
 Every hyperparameter is upstream's `args.py`; anything not passed keeps its 2026
 default **except** for the overrides below. Augmentation and all three dropouts
@@ -424,10 +424,8 @@ def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
             f"not among those the run trains (--levels {levels}) and {val_names[0]}, the "
             f"first validation set, annotates. Choose another --select-on.")
     if mine.max_steps is None:
-        # One default for every dataset: DGS's 500 epochs. A pretraining run on
-        # YouTube, ~40x the data, gives its budget itself: pretrain_youtube.slurm
-        # passes 40k, since across three pretraining runs the selected checkpoint
-        # landed at 16k-23k steps every time, including in a 100k run. See README.md.
+        # One default for every dataset: DGS's 500 epochs. The pretraining job on
+        # YouTube passes its own budget (pretrain_youtube.slurm). See README.md.
         mine.max_steps = 5000
 
     # Defaults describe the current recipe, and each is pinned here even where it

@@ -32,7 +32,7 @@ def test_the_youtube_loader_refuses_a_split_it_does_not_have(split):
 @needs(*UPSTREAM)
 @pytest.mark.usefixtures("youtube")
 def test_the_youtube_adapter_refuses_the_test_split():
-    """It used to read any split but validation as the training videos."""
+    """The YouTube adapter refuses the test split, which the corpus does not have."""
     from experiments.youtube_dataset import YouTube25Dataset
 
     from sign_language_segmentation.datasets.common import Split

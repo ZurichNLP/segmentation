@@ -92,6 +92,6 @@ def run_file_name(dataset: str, run_folder: str) -> str:
 
 
 def decoder_named(payload: dict) -> str:
-    """The decoder a file names; `upstream` for a file without the field, which was written
-    before 2026-09-09, by upstream's function."""
+    """The decoder a file names; `upstream` for a file of `predict_2026.py` without the
+    field, whose segments upstream's function made."""
     return payload.get("decode", "upstream")
