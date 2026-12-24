@@ -1446,7 +1446,7 @@ Text after the table.
 """
 
 
-@needs("torch")
+@needs("torch", "pytorch_lightning")
 @pytest.mark.parametrize("name, change", [
     ("b-honouring", "weights 2,80,1"),
     ("i-runs-kept", "weights 2,80,1; decoder `i-runs-kept`"),
@@ -1484,7 +1484,7 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     assert len(cells) == 16
 
 
-@needs("torch")
+@needs("torch", "pytorch_lightning")
 @pytest.mark.parametrize("checkpoint, used", [
     ("dist/by_hand-2026.11.25/best.ckpt", True),     # this run's own file
     ("dist/by_hand-2026.09.01/best.ckpt", False),    # an earlier run of the same id
