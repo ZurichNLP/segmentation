@@ -131,6 +131,10 @@ TRAINING_ONLY_KEYS = ("sign_loss_fn.weight", "phrase_loss_fn.weight")
 #: no decoder, so it is said here.
 SHIPPED_DECODE = "b-ignoring"
 
+#: The `pose_dims` of the shipped model, (joints, values per joint): what a model whose
+#: hyperparameters keep none is taken for.
+SHIPPED_POSE_DIMS = (50, 6)
+
 
 def model_file(model_path: str | Path) -> Path:
     """The file upstream's loader reads for `model_path`.
@@ -265,12 +269,12 @@ def takes_velocity(model) -> bool:
     model still training, from its hyperparameters. A model that keeps none, as every
     model trained before the value was kept and the shipped one, is read off
     `pose_dims`, (joints, values per joint), of its hyperparameters; a model without
-    them is taken for the shipped one, (50, 6). A kept value that `pose_dims` contradicts
-    is an error, which names both.
+    them is taken for the shipped one (`SHIPPED_POSE_DIMS`). A kept value that
+    `pose_dims` contradicts is an error, which names both.
     """
     stored = (model.stored_velocity if hasattr(model, "stored_velocity")
               else getattr(model.hparams, "velocity", None))
-    pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
+    pose_dims = tuple(getattr(model.hparams, "pose_dims", SHIPPED_POSE_DIMS))
     if stored is None:
         return pose_dims[1] >= 6
     # The stored value and `pose_dims` must agree. This check knows one extra input
@@ -379,7 +383,7 @@ def main() -> None:
                     else "the default: none given, none kept with the model")
     num_frames = getattr(model.hparams, "num_frames", None)
     # (joints, dims); dims is 6 with velocity appended, 3 without
-    pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
+    pose_dims = tuple(getattr(model.hparams, "pose_dims", SHIPPED_POSE_DIMS))
     velocity = takes_velocity(model)
 
     out_path = args.out or (Path(__file__).parent / "predictions" /
