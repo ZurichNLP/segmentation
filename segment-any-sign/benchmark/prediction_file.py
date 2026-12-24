@@ -8,7 +8,7 @@ labels with a decoder, the 2023 model its probabilities with thresholds, and the
 their gold differently.
 
 A file is JSON: the fields of its head, the fields of its model family, `pipeline`, and
-`clips`, one record for each clip (`new_record`), written with an indent of 2. Frame
+`clips`, one record for each clip (`new_record`), written with an indent of 2 (`text`). Frame
 labels are kept in our ids (`O 0, B 1, I 2`), run-length encoded (`rle`).
 
 Imports numpy and the standard library only, so that it imports in `sas2023`, where
@@ -51,11 +51,15 @@ def new_record(clip_id, num_frames: int, fps, group: dict | None = None) -> dict
             "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
 
 
+def text(payload: dict) -> str:
+    """The text of a prediction file that holds `payload`: JSON with an indent of 2."""
+    return json.dumps(payload, indent=2)
+
+
 def write(path: Path, head: dict, family_fields: dict, pipeline: str, clips: list) -> None:
     """Write a prediction file: `head` (dataset, split, model, checkpoint, thresholds), the
     fields of the model family, `pipeline` and `clips`, in that order."""
-    path.write_text(json.dumps({**head, **family_fields, "pipeline": pipeline,
-                                "clips": clips}, indent=2))
+    path.write_text(text({**head, **family_fields, "pipeline": pipeline, "clips": clips}))
 
 
 def progress_line(record: dict, started: float) -> str:
