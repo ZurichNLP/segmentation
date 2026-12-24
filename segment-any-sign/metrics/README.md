@@ -12,7 +12,7 @@ aggregate(per_clip)
 
 `evaluate_level` scores in frames, and the benchmark does not use it: `score.py` computes IoU, `%` and mF1S in time ([In time](#in-time)).
 
-The metric set of one clip comes from two functions, which every scorer calls: `frame_scores(pred_bio, gold_bio, labels)`, the frame F1 macro and micro of its labels, and `segment_scores(segments, segments_gold, length)`, its IoU, `%` and the counts of its mF1S. `score.py` calls them in time, on the grid of `on_time_grid`, with `labels=None`; validation during a run and `experiments/eval_youtube.py` in frames; `evaluate_level` is the two together.
+The metric set of one clip comes from two functions, which every scorer calls: `frame_scores(pred_bio, gold_bio, labels)`, the frame F1 macro and micro of its labels, and `segment_scores(segments, segments_gold, length)`, its IoU, `%` and the counts of its mF1S. `score.py` calls `frame_scores` on the frame labels of the file, with `labels=None`, and `segment_scores` in time, on the grid of `on_time_grid`; validation during a run and `experiments/eval_youtube.py` in frames; `evaluate_level` is the two together.
 
 Always go through `aggregate`: it averages the frame F1s, `iou` and `percentage` over clips (or the keys it is given: validation passes `iou` and `percentage` for the decoders other than that of the run), but aggregates `mf1s` **micro** by summing counts across the corpus. Averaging per-clip `mf1s` yourself gives a different, non-comparable number.
 

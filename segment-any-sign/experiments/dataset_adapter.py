@@ -21,12 +21,16 @@ count, and the sign and phrase spans in milliseconds. `ProjectDataset` adds:
     without gold gives no signal rather than the signal "never a segment".
   * `evaluation_only`: nothing is trained on the corpus, and it cannot be the
     first validation set, which selects the checkpoint (`train.py`).
-  * the facts of the corpus that `train.py` reads, so that it decides nothing by the
-    name of a dataset: `corpus()`, the folder of the corpus in the paths file, and
+  * the facts of the corpus that `train.py` reads, rather than the name of a dataset:
+    `corpus()`, the folder of the corpus in the paths file, and
     `data_loader`, its loader, both recorded by a run that trains on it;
     `data_report`, whether `data_stats.py` describes the corpus; `scorer()`, what
     scores a run on the set when training ends; and `figures`, whether a run draws
-    figures of the set (`plot_segmentation.py`).
+    figures of the set (`plot_segmentation.py`). `train.py` still tests the name of a
+    dataset in three places: `youtube_25`, for the line on the YouTube dev filter it
+    prints (`report_effective_config`), and `dgs_corpus`, for the `--phrase` of
+    `predict_2026.py` and for the DGS file of `add_result_row.py` at the end of a run
+    (`evaluate_best_checkpoint`).
   * `__getitem__`: a training window under our frame-rate augmentation, tempo
     stretch or frame dropout comes from `fps_augment.load_item`, so that no
     trick moves a frame against its label; any other item is upstream's.

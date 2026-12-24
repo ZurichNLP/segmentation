@@ -2,9 +2,10 @@
 
 An adapter (`experiments/dataset_adapter.py`) declares the folder and the loader of its
 corpus, whether the data report describes it, and what scores a run on it when training
-ends. `train.py` reads them and decides nothing by the name of a dataset: each test
-gives the facts to a stand-in adapter registered under a name of its own, or trains on
-YouTube-SL-25, and looks at what the run does.
+ends. `train.py` reads them rather than the name of a dataset, which it still tests in
+three places (`dataset_adapter.py` names them): each test gives the facts to a stand-in
+adapter registered under a name of its own, or trains on YouTube-SL-25, and looks at what
+the run does.
 
     cd segment-any-sign && pytest tests/test_corpus_facts.py
 """
