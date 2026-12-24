@@ -358,8 +358,8 @@ def main() -> None:
                         metavar="ROW=PATH",
                         help="benchmark prediction JSON to draw as a reference "
                              "row; repeatable, e.g. "
-                             "--reference ref_2023=benchmark/predictions/"
-                             "dgs_validation_2023_E4s-1.json")
+                             "--reference ref_2023=experiments/predictions/"
+                             "2023_E4s_tuned.json")
     parser.add_argument("--frames", type=int, default=1024,
                         help="window length of the detail view, in frames")
     parser.add_argument("--zoom-clips", type=int, default=4,
