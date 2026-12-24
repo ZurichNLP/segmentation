@@ -292,6 +292,11 @@ def project_parser() -> argparse.ArgumentParser:
     return ours
 
 
+def stripped(names: str) -> str:
+    """Comma-separated names, each without the spaces around it."""
+    return ",".join(name.strip() for name in names.split(","))
+
+
 def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
     """Every rule that resolves an option of a run, in the order main() applies them.
 
@@ -306,6 +311,13 @@ def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
     from experiments import dgs_dataset
     from experiments.validation_metrics import LEVELS as OUR_NAME
     from experiments.validation_metrics import ValidationMetricsModel
+
+    # The names of --datasets and --val-datasets without the spaces around them, as
+    # upstream's build_datasets reads them: once, here, so that every rule below and
+    # the record of the run read the names that are trained and validated on.
+    args.datasets = stripped(args.datasets)
+    if mine.val_datasets:
+        mine.val_datasets = stripped(mine.val_datasets)
 
     # Upstream's args.py prints the parsed Namespace at import — before any of
     # this — so that first line still shows `datasets='all'` and the two

@@ -108,3 +108,18 @@ def test_the_end_of_a_run_scores_a_set_with_the_script_its_adapter_names(tmp_pat
     scripts = [Path(step[1]).name for step in ran]
     assert "eval_youtube.py" in scripts
     assert "predict_2026.py" not in scripts
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_the_names_of_the_datasets_are_read_without_the_spaces_around_them(tmp_path, monkeypatch,
+                                                                          set_locations):
+    """Upstream trains on `--datasets "dgs_corpus, youtube_25"` as on "dgs_corpus,youtube_25":
+    the record names the loaders of both, and the run validates on both."""
+    set_locations({"data.youtube_sl25.root": tmp_path / "youtube"})
+    args = start_training(monkeypatch, "--datasets", "dgs_corpus, youtube_25",
+                          "--val-datasets", "dgs_corpus, youtube_25")["args"]
+
+    assert args["datasets"] == args["val_datasets"] == "dgs_corpus,youtube_25"
+    assert args["data_loader"] == ("datasets/public_dgs_corpus/load.py (archive, native fps),"
+                                   "datasets/youtube_sl25/load.py")
