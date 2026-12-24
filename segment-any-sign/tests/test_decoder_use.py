@@ -1022,11 +1022,11 @@ def test_prediction_file_holds_the_gold_times_in_whole_milliseconds(tmp_path, mo
 @needs(*UPSTREAM)
 def test_the_shipped_model_stores_no_decoder():
     # so the b-ignoring of the shipped model is said in predict_2026.py, not read
-    from benchmark.predict_2026 import stored_decode
+    from benchmark.predict_2026 import load_checkpoint
 
     from sign_language_segmentation.bin import resolve_model_path
 
-    assert stored_decode(resolve_model_path()) is None
+    assert load_checkpoint(resolve_model_path()).stored_decode is None
 
 
 # --- eval_youtube.py and the plots: the same order -----------------------------------

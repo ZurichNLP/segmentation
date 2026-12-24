@@ -891,7 +891,7 @@ def test_the_end_of_a_run_predicts_and_scores_each_benchmark_set_of_its_list(
 @needs(*UPSTREAM)
 def test_the_loaders_given_a_run_folder_load_best(run_folder):
     import torch
-    from benchmark.predict_2026 import load_checkpoint, stored_decode
+    from benchmark.predict_2026 import load_checkpoint
 
     from sign_language_segmentation.bin import _load_model_uncached
 
@@ -899,7 +899,6 @@ def test_the_loaders_given_a_run_folder_load_best(run_folder):
     best = weights_of(folder / "best.ckpt")
     for model in (load_checkpoint(str(folder)), _load_model_uncached(model_dir=str(folder))):
         assert all(torch.equal(model.state_dict()[key], value) for key, value in best.items())
-    assert stored_decode(folder) == kept["best.ckpt"][1]
     assert load_checkpoint(str(folder)).stored_decode == kept["best.ckpt"][1]
 
 

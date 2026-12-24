@@ -165,19 +165,12 @@ def stored_config(model_path: str | Path) -> dict:
     return state.get("hyper_parameters", {})
 
 
-def stored_decode(model_path: str | Path) -> str | None:
-    """The name of the decoder kept in the configuration of a model (`stored_config`), or
-    None when it has no such key: every checkpoint written before the decoder was
-    kept, and the shipped model.
-    """
-    return stored_config(model_path).get("decode")
-
-
 def decoder_of_run(given: str | None, model_given: bool, stored: str | None):
     """The decoder of a prediction run, in the order every script follows.
 
     `given` is `--decode`, `stored` the name kept with the model
-    (`stored_decode`), and then comes the default (`metrics.choose_decoder`).
+    (`stored_decode` of a model `load_checkpoint` loaded), and then comes the default
+    (`metrics.choose_decoder`).
     The shipped model, which is what runs when no `--model` is given, keeps no
     decoder in its configuration and stands for `SHIPPED_DECODE`.
     """
@@ -199,8 +192,9 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     branch loaded it, so no evaluation path can score an unmasked model.
 
     It also comes back with `stored_decode`, the name of the decoder kept in its
-    configuration, or None when it keeps none (`stored_decode` above). That is
-    the second place a script looks for its decoder, after its own `--decode`.
+    configuration (`stored_config`), or None when it keeps none: every checkpoint
+    written before the decoder was kept, and the shipped model. That is the second
+    place a script looks for its decoder, after its own `--decode`.
     And with `stored_velocity`, whether its input has velocity as its configuration
     keeps it, or None when it keeps none, which `takes_velocity` reads. A kept value that
     `pose_dims` contradicts stops the load (`takes_velocity`), so a script that loads a
