@@ -578,7 +578,7 @@ def test_validation_also_scores_the_other_decoders(monkeypatch):
         for name in others:
             assert others[name]["iou"] == [1.0]
             assert others[name]["percentage"] == [1.0]
-            assert mf1s_from_counts(others[name]["counts"]) == 1.0
+            assert mf1s_from_counts(sum(others[name]["mf1s_counts"])) == 1.0
 
 
 @needs(*UPSTREAM)
@@ -772,7 +772,8 @@ def start_main(monkeypatch, *arguments) -> None:
     monkeypatch.setattr(common, "create_bio", common.create_bio)
     monkeypatch.setattr(common, "open", open, raising=False)
     for name in ("val_dataset_names", "val_dataset_levels", "levels", "accumulate",
-                 "grad_log_every", "metrics_every_n_steps", "class_weights", "decoder"):
+                 "grad_log_every", "metrics_every_n_steps", "class_weights", "decoder",
+                 "velocity"):
         monkeypatch.setattr(ValidationMetricsModel, name, getattr(ValidationMetricsModel, name))
 
     # the run folder is not what these tests are about: no link `dist` is made
@@ -1021,11 +1022,11 @@ def test_prediction_file_holds_the_gold_times_in_whole_milliseconds(tmp_path, mo
 @needs(*UPSTREAM)
 def test_the_shipped_model_stores_no_decoder():
     # so the b-ignoring of the shipped model is said in predict_2026.py, not read
-    from benchmark.predict_2026 import stored_decode
+    from benchmark.predict_2026 import load_checkpoint
 
     from sign_language_segmentation.bin import resolve_model_path
 
-    assert stored_decode(resolve_model_path()) is None
+    assert load_checkpoint(resolve_model_path()).stored_decode is None
 
 
 # --- eval_youtube.py and the plots: the same order -----------------------------------
@@ -1046,7 +1047,7 @@ class PredictsByHand:
 
 @pytest.fixture
 def youtube_clip(tmp_path, monkeypatch):
-    """One YouTube dev clip of nine frames at 50 fps whose gold phrase is frames 4 to 5."""
+    """One YouTube validation clip of nine frames at 50 fps whose gold phrase is frames 4 to 5."""
     import types
 
     import numpy as np
@@ -1058,7 +1059,7 @@ def youtube_clip(tmp_path, monkeypatch):
     pose_path = tmp_path / "by_hand.pose"
     pose_path.write_bytes(b"")
     spec = {"id": "by_hand", "fps": 50.0, "pose_path": str(pose_path),
-            "sentences": [{"start_time": 0.07, "end_time": 0.11}]}
+            "spans": {"sign": [], "phrase": [{"start_time": 0.07, "end_time": 0.11}]}}
     monkeypatch.setattr(youtube, "clip_specs", lambda split, **options: iter([spec]))
     # the pose is not read: nine empty frames of 50 joints
     empty = types.SimpleNamespace(body=types.SimpleNamespace(
@@ -1445,7 +1446,7 @@ Text after the table.
 """
 
 
-@needs("torch")
+@needs("torch", "pytorch_lightning")
 @pytest.mark.parametrize("name, change", [
     ("b-honouring", "weights 2,80,1"),
     ("i-runs-kept", "weights 2,80,1; decoder `i-runs-kept`"),
@@ -1483,7 +1484,7 @@ def test_added_row_names_the_decoder_when_it_is_not_b_honouring(name, change, tm
     assert len(cells) == 16
 
 
-@needs("torch")
+@needs("torch", "pytorch_lightning")
 @pytest.mark.parametrize("checkpoint, used", [
     ("dist/by_hand-2026.11.25/best.ckpt", True),     # this run's own file
     ("dist/by_hand-2026.09.01/best.ckpt", False),    # an earlier run of the same id

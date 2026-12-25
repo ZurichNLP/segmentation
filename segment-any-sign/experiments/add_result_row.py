@@ -145,24 +145,23 @@ def main() -> None:
 
     import torch
 
+    from benchmark.prediction_file import decoder_named, run_file_name
     from benchmark.score import score_file
-    from experiments.plot_segmentation import newest_checkpoint
+    from experiments.checkpoints import newest_checkpoint
 
     run_dir = paths.output("dist") / args.run
-    run_id = args.run.rsplit("-", 1)[0]
     checkpoint = newest_checkpoint(run_dir, "best")
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
     step = int(state["global_step"])
 
     youtube_path = args.youtube or run_dir / "youtube_dev.json"
     youtube = json.loads(youtube_path.read_text())
-    dgs_path = args.dgs or HERE / "predictions" / f"{run_id}.json"
+    dgs_path = args.dgs or HERE / "predictions" / run_file_name("dgs_corpus", args.run)
     dgs = dgs_decode = None
     payload = json.loads(dgs_path.read_text()) if dgs_path.exists() else {}
     if args.run in Path(payload.get("checkpoint", "")).parts:
         dgs = score_file(dgs_path)["levels"].get("phrase")
-        # a file without the field was written before 2026-09-09, by upstream's function
-        dgs_decode = payload.get("decode", "upstream")
+        dgs_decode = decoder_named(payload)
     elif payload:
         print(f"{dgs_path} is not of this run (checkpoint {payload.get('checkpoint')}): "
               f"the DGS columns are left blank")

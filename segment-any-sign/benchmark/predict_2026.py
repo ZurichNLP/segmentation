@@ -106,15 +106,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from benchmark.prediction_file import default_name, new_record, progress_line, rle, write
 from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import choose_decoder, decoder_names, whole_ms  # noqa: E402
 
-# upstream 2026 ids -> ours. UNK has no counterpart; it only appears as batch
-# padding, which cannot happen at batch size 1.
-BIO_2026_TO_OURS = {1: 0, 2: 1, 3: 2}
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # their name -> ours
+# upstream's ids and level names -> ours (metrics/labels.py). UNK only appears as
+# batch padding, which cannot happen at batch size 1.
+from metrics import BIO_2026_TO_OURS, LEVELS, choose_decoder, decoder_names, decoders_help, whole_ms  # noqa: E402
 
 #: The options of the DGS clips, with their defaults: what `benchmark_clips` of the
 #: DGS loader takes beside the split. Another dataset refuses them.
@@ -133,6 +131,10 @@ TRAINING_ONLY_KEYS = ("sign_loss_fn.weight", "phrase_loss_fn.weight")
 #: no decoder, so it is said here.
 SHIPPED_DECODE = "b-ignoring"
 
+#: The `pose_dims` of the shipped model, (joints, values per joint): what a model whose
+#: hyperparameters keep none is taken for.
+SHIPPED_POSE_DIMS = (50, 6)
+
 
 def model_file(model_path: str | Path) -> Path:
     """The file upstream's loader reads for `model_path`.
@@ -147,33 +149,32 @@ def model_file(model_path: str | Path) -> Path:
     return path if path.suffix == ".ckpt" else path / "best.ckpt"
 
 
-def stored_decode(model_path: str | Path) -> str | None:
-    """The name of the decoder kept in the configuration of a model, or None.
+def stored_config(model_path: str | Path) -> dict:
+    """The configuration kept with a model, or {} when it keeps none.
 
     A checkpoint keeps its configuration under `hyper_parameters`, and a
     safetensors model in `config.json` beside `model.safetensors`. Our training
-    adds the key `decode` to the first (`experiments/validation_metrics.py`),
-    and upstream's export copies it into the second. The file is read, not the
-    loaded model: upstream's class takes the key and does not keep it.
-
-    None when the configuration has no such key: every checkpoint written
-    before the decoder was kept, and the shipped model.
+    adds the keys `decode` and `velocity` to the first
+    (`experiments/validation_metrics.py`), and upstream's export copies them into
+    the second. The file is read, not the loaded model: upstream's class takes the
+    keys and does not keep them.
     """
     import torch
 
     file = model_file(model_path)
     if file.suffix == ".safetensors":
         config = file.parent / "config.json"
-        return json.loads(config.read_text()).get("decode") if config.exists() else None
+        return json.loads(config.read_text()) if config.exists() else {}
     state = torch.load(file, map_location="cpu", weights_only=False)
-    return state.get("hyper_parameters", {}).get("decode")
+    return state.get("hyper_parameters", {})
 
 
 def decoder_of_run(given: str | None, model_given: bool, stored: str | None):
     """The decoder of a prediction run, in the order every script follows.
 
     `given` is `--decode`, `stored` the name kept with the model
-    (`stored_decode`), and then comes the default (`metrics.choose_decoder`).
+    (`stored_decode` of a model `load_checkpoint` loaded), and then comes the default
+    (`metrics.choose_decoder`).
     The shipped model, which is what runs when no `--model` is given, keeps no
     decoder in its configuration and stands for `SHIPPED_DECODE`.
     """
@@ -195,8 +196,13 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     branch loaded it, so no evaluation path can score an unmasked model.
 
     It also comes back with `stored_decode`, the name of the decoder kept in its
-    configuration, or None when it keeps none (`stored_decode` above). That is
-    the second place a script looks for its decoder, after its own `--decode`.
+    configuration (`stored_config`), or None when it keeps none: every checkpoint
+    written before the decoder was kept, and the shipped model. That is the second
+    place a script looks for its decoder, after its own `--decode`.
+    And with `stored_velocity`, whether its input has velocity as its configuration
+    keeps it, or None when it keeps none, which `takes_velocity` reads. A kept value that
+    `pose_dims` contradicts stops the load (`takes_velocity`), so a script that loads a
+    model stops before its first clip.
     """
     import torch
 
@@ -208,44 +214,31 @@ def load_checkpoint(model_path: str, device: str = "cpu"):
     path = Path(model_path)
     if path.suffix != ".ckpt":
         model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
-        model.stored_decode = stored_decode(path)
-        return model
-
-    state = torch.load(path, map_location=device, weights_only=False)
-    # read here, from the file: the loaded model does not keep the key
-    stored = state.get("hyper_parameters", {}).get("decode")
-    dropped = [key for key in TRAINING_ONLY_KEYS if key in state["state_dict"]]
-    for key in dropped:
-        state["state_dict"].pop(key)
-    if not dropped:
-        model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
-        model.stored_decode = stored
-        return model
-
-    # load_from_checkpoint only takes a path, so the trimmed state goes via a
-    # sibling file that is removed whether or not the load succeeds
-    patched = path.parent / f".{path.stem}.load.ckpt"
-    torch.save(state, patched)
-    try:
-        model = PoseTaggingModel.load_from_checkpoint(checkpoint_path=str(patched),
-                                                      map_location=device)
-    finally:
-        patched.unlink(missing_ok=True)
-    print(f"dropped training-only keys: {', '.join(dropped)}")
-    model = enable_masking(model.to(device).eval())
-    model.stored_decode = stored
-    return model
-
-
-def rle(values) -> list[list[int]]:
-    """Run-length encode frame labels, so they fit in the JSON."""
-    out: list[list[int]] = []
-    for value in np.asarray(values).tolist():
-        if out and out[-1][0] == value:
-            out[-1][1] += 1
+        config = stored_config(path)
+    else:
+        state = torch.load(path, map_location=device, weights_only=False)
+        # read here, from the file: the loaded model does not keep the keys
+        config = state.get("hyper_parameters", {})
+        dropped = [key for key in TRAINING_ONLY_KEYS if key in state["state_dict"]]
+        for key in dropped:
+            state["state_dict"].pop(key)
+        if not dropped:
+            model = enable_masking(_load_model_uncached(model_dir=str(path), device=device))
         else:
-            out.append([int(value), 1])
-    return out
+            # load_from_checkpoint only takes a path, so the trimmed state goes via a
+            # sibling file that is removed whether or not the load succeeds
+            patched = path.parent / f".{path.stem}.load.ckpt"
+            torch.save(state, patched)
+            try:
+                model = PoseTaggingModel.load_from_checkpoint(checkpoint_path=str(patched),
+                                                              map_location=device)
+            finally:
+                patched.unlink(missing_ok=True)
+            print(f"dropped training-only keys: {', '.join(dropped)}")
+            model = enable_masking(model.to(device).eval())
+    model.stored_decode, model.stored_velocity = config.get("decode"), config.get("velocity")
+    takes_velocity(model)
+    return model
 
 
 def prepare(pose, fps: float, velocity: bool = True):
@@ -265,6 +258,65 @@ def prepare(pose, fps: float, velocity: bool = True):
         pose_data = np.concatenate(
             [pose_data, compute_velocity(pose_data, frame_times)], axis=-1)
     return pose_data, frame_times
+
+
+def takes_velocity(model) -> bool:
+    """Whether `model` takes velocity: 6 values per joint with it, 3 without.
+
+    The value kept with the model, where it keeps one: for a model loaded by
+    `load_checkpoint`, as read from its file (`stored_velocity`), never from the
+    hyperparameters of the loaded model, which upstream's class does not keep; for a
+    model still training, from its hyperparameters. A model that keeps none, as every
+    model trained before the value was kept and the shipped one, is read off
+    `pose_dims`, (joints, values per joint), of its hyperparameters; a model without
+    them is taken for the shipped one (`SHIPPED_POSE_DIMS`). A kept value that
+    `pose_dims` contradicts is an error, which names both.
+    """
+    stored = (model.stored_velocity if hasattr(model, "stored_velocity")
+              else getattr(model.hparams, "velocity", None))
+    pose_dims = tuple(getattr(model.hparams, "pose_dims", SHIPPED_POSE_DIMS))
+    if stored is None:
+        return pose_dims[1] >= 6
+    # The stored value and `pose_dims` must agree.
+    # shortcut: knows one extra input, velocity (three values per joint without it, six
+    # with it); change this check when the model takes another kind of input, or it
+    # will refuse a correct model, or accept a wrong one.
+    values = 6 if stored else 3
+    if pose_dims[1] != values:
+        raise ValueError(f"the model keeps velocity={stored}, which takes {values} values per "
+                         f"joint, but its pose_dims are {pose_dims}")
+    return bool(stored)
+
+
+def run_model(model, pose, fps: float, device: str):
+    """The 2026 model on one clip: its input from `prepare`, then the forward.
+
+    The input has velocity when the model takes it (`takes_velocity`). Returns what the
+    model returns for a batch of this one clip, the log-probabilities of each level,
+    and the times of its frames in seconds.
+    """
+    import torch
+
+    pose_data, frame_times = prepare(pose, fps, velocity=takes_velocity(model))
+    with torch.no_grad():
+        log_probs = model(torch.from_numpy(pose_data).unsqueeze(0).to(device),
+                          timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(device))
+    return log_probs, frame_times
+
+
+def gold_labels(spans, frame_times) -> np.ndarray:
+    """The gold labels of one level of a clip, one for each frame, in upstream's ids.
+
+    `spans` are in seconds (`start_time`, `end_time`), as the loaders give them, and
+    `frame_times` are those of `prepare`. A frame is labelled from the instant of its
+    time in milliseconds (`create_bio_from_times`). The spans are taken as float
+    seconds times 1000, not as the whole milliseconds of `gold_ms`: against float32
+    frame times the two put some labels a frame apart.
+    """
+    from sign_language_segmentation.utils.bio import create_bio_from_times
+
+    return create_bio_from_times([{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
+                                  for s in spans], frame_times * 1000)
 
 
 def main() -> None:
@@ -295,15 +347,11 @@ def main() -> None:
                              "scoring a retrained checkpoint so the row is not "
                              "confused with the shipped one")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="how the argmax labels become segments: b-honouring "
-                             "opens a segment only on a B, b-ignoring makes one "
-                             "segment of any run of labels that are not O, "
-                             "i-runs-kept cuts those runs at a B. Not given: the "
-                             "decoder kept with the model (a checkpoint of ours "
-                             "keeps the one of its training run; the shipped "
-                             "model stands for b-ignoring), else b-honouring. "
-                             "'2023' and 'upstream' are the earlier names of "
-                             "b-honouring and b-ignoring")
+                        help=f"how the argmax labels become segments ({decoders_help()}). "
+                             f"Not given: the decoder kept with the model (a "
+                             f"checkpoint of ours keeps the one of its training "
+                             f"run; the shipped model stands for b-ignoring), else "
+                             f"b-honouring")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     if args.dataset == "dgs_corpus":
@@ -320,7 +368,6 @@ def main() -> None:
     import torch
     from sign_language_segmentation.bin import resolve_model_path
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import create_bio_from_times
 
     model_path = args.model or resolve_model_path()
     model = load_checkpoint(model_path, device=args.device)
@@ -335,12 +382,11 @@ def main() -> None:
                     else "the default: none given, none kept with the model")
     num_frames = getattr(model.hparams, "num_frames", None)
     # (joints, dims); dims is 6 with velocity appended, 3 without
-    pose_dims = tuple(getattr(model.hparams, "pose_dims", (50, 6)))
-    velocity = pose_dims[1] >= 6
+    pose_dims = tuple(getattr(model.hparams, "pose_dims", SHIPPED_POSE_DIMS))
+    velocity = takes_velocity(model)
 
-    name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
-                            f"{name}_{args.split}_2026.json")
+                            default_name(args.dataset, args.split, "2026"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"dataset      {args.dataset}  (datasets/{BENCHMARK[args.dataset]})")
@@ -361,25 +407,14 @@ def main() -> None:
 
     for clip in loader.benchmark_clips(args.split, **options):
         # the rate as the loader gives it: a float, an int or "p/q"
-        pose_data, frame_times = prepare(clip["pose"], float(Fraction(clip["fps"])),
-                                         velocity=velocity)
-        total_frames = len(pose_data)
-        frame_times_ms = frame_times * 1000
+        log_probs, frame_times = run_model(model, clip["pose"], float(Fraction(clip["fps"])),
+                                           args.device)
+        total_frames = len(frame_times)
 
-        with torch.no_grad():
-            log_probs = model(
-                torch.from_numpy(pose_data).unsqueeze(0).to(args.device),
-                timestamps=torch.from_numpy(frame_times).unsqueeze(0).to(args.device))
-
-        record = {"id": clip["id"], "num_frames": total_frames, "fps": clip["fps"],
-                  **({"group": clip["group"]} if "group" in clip else {}),
-                  "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
+        record = new_record(clip["id"], total_frames, clip["fps"], clip.get("group"))
 
         for their_name, our_name in LEVELS.items():
-            # float seconds x 1000, not gold_ms: whole ms move some labels a frame (float32 times)
-            spans_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                        for s in clip["spans"][our_name]]
-            gold_bio = create_bio_from_times(spans_ms, frame_times_ms)
+            gold_bio = gold_labels(clip["spans"][our_name], frame_times)
             probs = log_probs[their_name][0].cpu()
 
             # the argmax labels in our ids: what is stored, and what is decoded
@@ -392,26 +427,21 @@ def main() -> None:
             record["pred_bio"][our_name] = rle(pred_bio)
 
         clips.append(record)
-        print(f"  {record['id']:<24} {total_frames:>7} frames  "
-              f"sign {len(record['pred']['sign']):>5}/{len(record['gold']['sign']):<5} "
-              f"phrase {len(record['pred']['phrase']):>4}/{len(record['gold']['phrase']):<4} "
-              f"({time.time() - started:.0f}s)", flush=True)
+        print(progress_line(record, started), flush=True)
 
-    out_path.write_text(json.dumps({
-        "dataset": BENCHMARK[args.dataset], "split": args.split,
-        "model": args.label, "checkpoint": str(model_path),
-        # argmax decoding has no thresholds; score.py renders the absence as "-"
-        "thresholds": {},
-        "source": options.get("source"),
-        "chunking": "padded last chunk, masked",
-        # the decoder of the stored segments, by its name in metrics/decoders.py
-        "decode": decoder.name,
-        "velocity": velocity,
-        "pose_dims": list(pose_dims),
-        "phrase_gold": options.get("phrase"),
-        "pipeline": "sign_language_segmentation main (dist/2026)",
-        "clips": clips,
-    }, indent=2))
+    write(out_path,
+          {"dataset": BENCHMARK[args.dataset], "split": args.split,
+           "model": args.label, "checkpoint": str(model_path),
+           # argmax decoding has no thresholds; score.py renders the absence as "-"
+           "thresholds": {}},
+          {"source": options.get("source"),
+           "chunking": "padded last chunk, masked",
+           # the decoder of the stored segments, by its name in metrics/decoders.py
+           "decode": decoder.name,
+           "velocity": velocity,
+           "pose_dims": list(pose_dims),
+           "phrase_gold": options.get("phrase")},
+          "sign_language_segmentation main (dist/2026)", clips)
 
     print(f"\n{len(clips)} clips in {time.time() - started:.0f}s")
     print(f"wrote {out_path}")

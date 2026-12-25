@@ -436,35 +436,56 @@ def mf1s(segments: Sequence[Segment], segments_gold: Sequence[Segment],
     return mf1s_from_counts(segment_counts(segments, segments_gold, thresholds))
 
 
+def frame_scores(pred_bio: np.ndarray, gold_bio: np.ndarray,
+                 labels: Iterable[int] | None = BIO_LABELS) -> dict:
+    """The frame metrics of one clip: `frame_f1` and `frame_f1_micro`.
+
+    `labels` is the class set of both, as in `frame_f1`. No decoder moves them.
+    """
+    return {"frame_f1": frame_f1(pred_bio, gold_bio, labels=labels),
+            "frame_f1_micro": frame_f1_micro(pred_bio, gold_bio, labels=labels)}
+
+
+def segment_scores(segments: Sequence[Segment], segments_gold: Sequence[Segment],
+                   length: int, thresholds: Iterable[float] = MF1S_THRESHOLDS) -> dict:
+    """The segment metrics of one clip: `iou`, `percentage` and `mf1s_counts`.
+
+    `length` is that of the clip in the unit of the segments (frames, or the grid of
+    `on_time_grid`), for `global_iou`. The counts are what a corpus sums before its
+    mF1S (`mf1s_from_counts`); the mF1S of the clip alone is not here.
+    """
+    return {"iou": global_iou(segments, segments_gold, length),
+            "percentage": segment_percentage(segments, segments_gold),
+            "mf1s_counts": segment_counts(segments, segments_gold, thresholds)}
+
+
 def evaluate_level(segments: Sequence[Segment], segments_gold: Sequence[Segment],
                    num_frames: int,
                    thresholds: Iterable[float] = MF1S_THRESHOLDS) -> dict:
     """All four metrics for one annotation level (sign or phrase) of one clip.
 
-    `mf1s_counts` is included so the caller can aggregate correctly; the scalar
-    `mf1s` is the value for this clip alone and is there for inspection, not for
-    averaging.
+    `frame_scores` of the labels of the segments, over the three classes, and
+    `segment_scores`. `mf1s_counts` is included so the caller can aggregate
+    correctly; the scalar `mf1s` is the value for this clip alone and is there for
+    inspection, not for averaging.
     """
-    pred_bio = segments_to_bio(segments, num_frames)
-    gold_bio = segments_to_bio(segments_gold, num_frames)
-    return {
-        "frame_f1": frame_f1(pred_bio, gold_bio),
-        "frame_f1_micro": frame_f1_micro(pred_bio, gold_bio),
-        "iou": global_iou(segments, segments_gold, num_frames),
-        "percentage": segment_percentage(segments, segments_gold),
-        "mf1s": mf1s(segments, segments_gold, thresholds),
-        "mf1s_counts": segment_counts(segments, segments_gold, thresholds),
-    }
+    frames = frame_scores(segments_to_bio(segments, num_frames),
+                          segments_to_bio(segments_gold, num_frames))
+    scored = segment_scores(segments, segments_gold, num_frames, thresholds)
+    return {**frames, "iou": scored["iou"], "percentage": scored["percentage"],
+            "mf1s": mf1s_from_counts(scored["mf1s_counts"]),
+            "mf1s_counts": scored["mf1s_counts"]}
 
 
-def aggregate(per_clip: Sequence[dict]) -> dict:
+def aggregate(per_clip: Sequence[dict],
+              keys: Sequence[str] = ("frame_f1", "frame_f1_micro", "iou", "percentage")) -> dict:
     """Combine per-clip results into the numbers that go in the table.
 
-    `frame_f1`, `iou` and `percentage` are averaged over clips, as in the 2023
-    evaluation. `mf1s` is aggregated **micro**, by summing counts across clips,
-    as in Renz et al.
+    The values of `keys`, by default `frame_f1`, `frame_f1_micro`, `iou` and `percentage`,
+    are averaged over clips, as in the 2023 evaluation; a clip without one of them is an
+    error. `mf1s` is aggregated **micro**, by summing counts across clips, as in Renz et
+    al.
     """
-    keys = ("frame_f1", "frame_f1_micro", "iou", "percentage")
     if not per_clip:
         return {**{key: float("nan") for key in keys}, "mf1s": float("nan")}
 

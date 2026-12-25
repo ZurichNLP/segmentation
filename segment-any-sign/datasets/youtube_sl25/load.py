@@ -30,6 +30,7 @@ from pathlib import Path
 
 import paths
 
+from datasets.poses import pose_meta
 from datasets.splits import hash_pick
 
 # inside the corpus folder
@@ -67,11 +68,13 @@ def _seconds(hours: str, minutes: str, secs: str, millis: str) -> float:
 
 
 def parse_vtt(path: str) -> list[dict]:
-    """Cue spans in seconds, sorted. Text is ignored — only timings are labels.
+    """Cue spans in seconds, sorted, each with its text on one line.
 
-    Empty cues and pure sound markers (`[Music]`, `♪ ... ♪`) are dropped: they
-    mark audio events, not signing, and are about 1.3% of cues. Nothing else is
-    filtered.
+    Only the timings are labels: the cue cache keeps them alone (`_cues`), and the
+    text is for the figures (`plot_segmentation.cue_texts`). Empty cues and pure
+    sound markers (`[Music]`, `♪ ... ♪`) are dropped: they mark audio events, not
+    signing, and are about 1.3% of cues. A cue kept ends after it starts. Nothing
+    else is filtered. An unreadable file has no cues.
     """
     try:
         text = Path(path).read_text(errors="ignore")
@@ -89,7 +92,8 @@ def parse_vtt(path: str) -> list[dict]:
         start = _seconds(*match.groups()[:4])
         end = _seconds(*match.groups()[4:])
         if end > start:
-            cues.append({"start_time": start, "end_time": end, "glosses": []})
+            cues.append({"start_time": start, "end_time": end,
+                         "text": " ".join(body.split())})
     cues.sort(key=lambda c: c["start_time"])
     return cues
 
@@ -121,18 +125,14 @@ def _pose_meta(index: dict, rebuild: bool = False) -> dict:
 
     missing = [vid for vid in index if vid not in cache]
     if missing:
-        from pose_format import Pose
-        from pose_format.pose_body import EmptyPoseBody
-
         from concurrent.futures import ThreadPoolExecutor
 
         def read_one(vid: str):
-            # header only: a few hundred bytes off a file that averages 72 MB
+            # header only (`pose_meta`): a few hundred bytes off a file that
+            # averages 72 MB. Its own cache is left empty: this one is kept here.
             try:
-                with open(index[vid]["pose"], "rb") as handle:
-                    pose = Pose.read(handle, pose_body=EmptyPoseBody)
-                return vid, {"fps": float(pose.body.fps),
-                             "total_frames": int(len(pose.body.data))}
+                fps, total_frames = pose_meta(index[vid]["pose"], {})
+                return vid, {"fps": fps, "total_frames": total_frames}
             except Exception as error:            # truncated or unreadable
                 return vid, None, type(error).__name__
 
@@ -221,38 +221,45 @@ def dev_ids(index: dict, per_language: int = DEV_PER_LANGUAGE) -> set[str]:
 
 def clip_specs(split: str = "train", per_language: int = DEV_PER_LANGUAGE,
                rebuild_cache: bool = False, dev_filter: bool = False):
-    """Yield clip metadata: `id`, `pose_path`, `fps`, `total_frames`, `sentences`.
+    """Yield clip metadata: `id`, `pose_path`, `fps`, `total_frames`, `spans`.
 
-    Same shape as the DGS loader, so one dataset adapter serves both. `sentences`
-    carry empty `glosses`: there is no sign-level supervision here.
+    The shape every loader gives: `spans` holds the sign and the phrase spans, in
+    seconds. The subtitle cues are the phrases, and there are no sign spans: there
+    is no sign-level supervision here.
 
-    `dev_filter` keeps only the dev videos whose subtitle timings survive
+    `split` is `train`, `validation` (the held-out videos, `dev_ids`) or `all`,
+    every video; the corpus has no test split, and any other name raises.
+
+    `dev_filter` keeps only the validation videos whose subtitle timings survive
     `DEV_FILTER` — 82 of the 167, over 46 of the 56 sign languages. Off by
     default: checkpoints are selected on the raw set, and the filtered one is
     reported beside it for information.
     """
+    if split not in ("train", "validation", "all"):
+        raise ValueError(f"YouTube-SL-25 has the splits train and validation (and all, "
+                         f"every video), not {split!r}")
     index = video_index()
     meta = _pose_meta(index, rebuild=rebuild_cache)
     all_cues = _cues(index, rebuild=rebuild_cache)
     held_out = dev_ids(index, per_language)
     # Only the dev set is ever filtered, and only on request: an unreliable label
     # is still worth learning from at this scale.
-    keep = dev_keep(per_language) if (split == "dev" and dev_filter) else None
+    keep = dev_keep(per_language) if (split == "validation" and dev_filter) else None
 
     for vid, files in index.items():
         info = meta.get(vid)
         if info is None:                          # unreadable pose
             continue
-        if split != "all" and (vid in held_out) != (split == "dev"):
+        if split != "all" and (vid in held_out) != (split == "validation"):
             continue
         if keep is not None and vid not in keep:
             continue
-        cues = [{"start_time": a / 1000, "end_time": b / 1000, "glosses": []}
+        cues = [{"start_time": a / 1000, "end_time": b / 1000}
                 for a, b in all_cues.get(vid, [])]
         if not cues:
             continue
         yield {"id": vid, "pose_path": files["pose"], "fps": info["fps"],
-               "total_frames": info["total_frames"], "sentences": cues}
+               "total_frames": info["total_frames"], "spans": {"sign": [], "phrase": cues}}
 
 
 # -- dev-set quality: are a video's subtitle timings worth evaluating on? ------

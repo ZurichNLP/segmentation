@@ -20,9 +20,10 @@ Three entry points, split by how much processing the caller wants:
     of `sign_phrase_spans`, **in seconds**, stopping before any model-specific
     preprocessing. The 2026 script enters through it; it reads the 50fps
     originals (`iter_clips_native`) or the TFDS build (`iter_clips`).
-  * `clip_specs_native()` yields each clip's pose file, frame rate, frame count
-    and sentences without decoding a pose, for training, which reads its windows
-    itself.
+  * `clip_specs()` yields each clip's pose file, frame rate, frame count and the
+    sign and phrase spans of `sign_phrase_spans` without decoding a pose, in the
+    shape every loader gives, for training, which reads its windows itself.
+    `clip_specs_native()` gives the same clips with their sentences.
 
 Gold spans stay in seconds here on purpose. Each model converts them to frames
 using its own protocol — v2023 floors both bounds, the 2026 code walks frame
@@ -47,6 +48,7 @@ import os
 import subprocess
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import paths
@@ -65,7 +67,9 @@ NATIVE_FPS = 50
 
 COMPONENTS = ["POSE_LANDMARKS", "LEFT_HAND_LANDMARKS", "RIGHT_HAND_LANDMARKS"]
 
-# Documents excluded by v2023 `data.py`, unchanged by the 2026 code.
+# Documents excluded by v2023 `data.py`, unchanged by the 2026 code. One list for both
+# routes; a test requires it to be upstream's `EXCLUDED_IDS`, which the TFDS route cannot
+# import (upstream's package does not import in sas2023).
 EXCLUDED_IDS = ["1289910", "1245887", "1289868", "1246064", "1584617"]
 
 # Clips whose pose contradicts its annotation. `1177918_b` holds exactly half the
@@ -96,6 +100,41 @@ def git_show(ref: str, path: str) -> bytes:
             f"'+refs/tags/v2023:refs/tags/v2023'") from error
 
 
+#: The 2023 models of the tag `v2023`, by file name: whether each was trained with optical
+#: flow and 3D hand normalisation, as v2023's job scripts trained the E4 models.
+V2023_MODELS = {"model_E1s-1.pth": False, "model_E4s-1.pth": True, "model.pth": False}
+
+#: where the files of the tag `v2023` that the 2023 scripts read are kept, outside version
+#: control: the weights of its models, and its decoder
+V2023_CACHE = CACHE / "v2023"
+
+
+def v2023_file(blob: str) -> Path:
+    """The file `blob` of the tag `v2023`, kept in `V2023_CACHE` under its own name.
+
+    A fresh clone has none: on first use the file is read from the tag with `git_show`,
+    written to a temporary file of a name of its own in that folder, and renamed over the
+    name. So a write that is killed, or two jobs that start together, leave under the name
+    the whole file or nothing; a temporary file a kill leaves is never read. A file
+    already there is left as it is.
+    """
+    path = V2023_CACHE / Path(blob).name
+    if not path.exists():
+        data = git_show("v2023", blob)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.part")
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    return path
+
+
+def v2023_model(name: str) -> Path:
+    """The weights of the 2023 model `name`, from the tag `v2023` (`v2023_file`)."""
+    if name not in V2023_MODELS:
+        raise ValueError(f"no 2023 model {name!r}: {', '.join(V2023_MODELS)}")
+    return v2023_file(f"sign_language_segmentation/dist/{name}")
+
+
 def vendor_v2023() -> None:
     """Materialise the original source under .cache/, patching only imports."""
     if (SRC / "data.py").exists():
@@ -121,6 +160,27 @@ def stub_mediapipe() -> None:
     sys.modules.setdefault("mediapipe", mediapipe)
     sys.modules.setdefault("mediapipe.solutions", solutions)
     sys.modules.setdefault("mediapipe.solutions.holistic", holistic)
+
+
+def _is_joke(cmdi_path: str) -> bool:
+    """Whether the CMDI metadata of a document tags it as a joke, which both routes leave
+    out, as v2023 left it out."""
+    with open(cmdi_path) as f:
+        return "<cmdp:Task>Joke</cmdp:Task>" in f.read()
+
+
+def _signer_sentences(sentences, person: str) -> list[dict]:
+    """The sentences of one signer, `a` or `b`, that have glosses, in seconds.
+
+    `sentences` as `get_elan_sentences` gives them (v2023's or upstream's): each with its
+    participant and its bounds and glosses in milliseconds. A sentence without glosses
+    is left out, as both models' loaders leave it out.
+    """
+    return [{"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
+             "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
+                         for g in s["glosses"]]}
+            for s in sentences
+            if s["participant"].lower() == person and len(s["glosses"]) > 0]
 
 
 def _downloads(backup: str | None) -> str:
@@ -164,8 +224,7 @@ def vendored(backup: str | None = None):
             return True
         if tf_datum["id"].numpy().decode("utf-8") in EXCLUDED_IDS:
             return False
-        with open(local(tf_datum["paths"]["cmdi"].numpy().decode("utf-8"), backup)) as f:
-            return "<cmdp:Task>Joke</cmdp:Task>" not in f.read()
+        return not _is_joke(local(tf_datum["paths"]["cmdi"].numpy().decode("utf-8"), backup))
 
     v2023.filter_dataset = filter_dataset
     v2023._redirected = True
@@ -204,15 +263,8 @@ def iter_clips(split: str = "test", fps: int = AVAILABLE_FPS,
         for person in ("a", "b"):
             if len(poses[person].body.data) == 0:
                 continue
-            person_sentences = [
-                {"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
-                 "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
-                             for g in s["glosses"]]}
-                for s in sentences
-                if s["participant"].lower() == person and len(s["glosses"]) > 0
-            ]
             yield {"id": f"{datum['id']}_{person}", "pose": poses[person],
-                   "fps": fps, "sentences": person_sentences}
+                   "fps": fps, "sentences": _signer_sentences(sentences, person)}
 
 
 def sign_phrase_spans(sentences, phrase: str = "sentence") -> dict:
@@ -334,8 +386,11 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
 
     Keys: `id`, `pose_path`, `fps`, `total_frames`, `sentences` (as in
     `iter_clips`, seconds). Same filters and split file as `iter_clips_native`,
-    so train/dev/test here and the benchmark's clips are one and the same.
+    so train/validation/test here and the benchmark's clips are one and the same.
+    Any other split name raises, `dev` too.
     """
+    if split not in ("train", "validation", "test"):
+        raise ValueError(f"unknown split {split!r}: train, validation or test")
     import json
 
     from sign_language_segmentation.datasets.dgs.utils import get_elan_sentences
@@ -344,16 +399,14 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
     splits = _splits(splits_path)
     dev_ids = {document_id(i) for i in splits["dev"]}
     test_ids = {document_id(i) for i in splits["test"]}
-    if split in ("dev", "validation"):
+    if split == "validation":
         wanted, excluded = dev_ids, set()
     elif split == "test":
         wanted, excluded = test_ids, set()
-    elif split == "train":
-        # everything the split file does not name — matching how the 2026
+    else:
+        # train: everything the split file does not name — matching how the 2026
         # loader derives its train set
         wanted, excluded = None, dev_ids | test_ids
-    else:
-        raise ValueError(f"unknown split {split!r}")
 
     cache_path = CACHE / "dgs_pose_meta.json"
     try:
@@ -374,11 +427,8 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
         if wanted is not None and doc_id not in wanted:
             continue
         cmdi_path = index["cmdi"].get(session)
-        if cmdi_path is None:
+        if cmdi_path is None or _is_joke(cmdi_path):
             continue
-        with open(cmdi_path) as f:
-            if "<cmdp:Task>Joke</cmdp:Task>" in f.read():
-                continue
 
         sentences = list(get_elan_sentences(index["eaf"][session]))
 
@@ -386,13 +436,7 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
             pose_path = index["pose"].get(f"{session}_{person}")
             if pose_path is None:
                 continue
-            person_sentences = [
-                {"start_time": s["start"] / 1000, "end_time": s["end"] / 1000,
-                 "glosses": [{"start_time": g["start"] / 1000, "end_time": g["end"] / 1000}
-                             for g in s["glosses"]]}
-                for s in sentences
-                if s["participant"].lower() == person and len(s["glosses"]) > 0
-            ]
+            person_sentences = _signer_sentences(sentences, person)
             clip_id = _clip_id(session, person, sessions_per_doc)
             if clip_id in DEFECTIVE_CLIPS:
                 continue
@@ -405,6 +449,20 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
     if len(cache) != cache_size:
         CACHE.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(cache))
+
+
+def clip_specs(split: str, phrase: str, backup: str | None = None,
+               splits_path: str | None = None):
+    """Yield the clips of a split in the shape every loader gives, without decoding a pose.
+
+    Keys: `id`, `pose_path`, `fps`, `total_frames`, and `spans`, the sign and phrase
+    spans of `sign_phrase_spans(sentences, phrase)`, in seconds. The clips, their
+    order and the split names are those of `clip_specs_native`.
+    """
+    for spec in clip_specs_native(split, backup, splits_path):
+        yield {"id": spec["id"], "pose_path": spec["pose_path"], "fps": spec["fps"],
+               "total_frames": spec["total_frames"],
+               "spans": sign_phrase_spans(spec["sentences"], phrase=phrase)}
 
 
 def iter_clips_native(split: str = "test", backup: str | None = None,

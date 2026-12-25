@@ -45,6 +45,11 @@ class Decoder:
     name: str = ""
     #: earlier names of the same rule, still accepted and still read
     aliases: tuple[str, ...] = ()
+    #: the rule in one sentence, without its full stop, as the captions of the figures
+    #: and the help of `--decode` give it
+    rule: str = ""
+    #: where the rule is published, when it is
+    source: str = ""
 
     def decode(self, labels: Sequence[int]) -> list[Segment]:
         """The segments of `labels`, in the order of their first frame."""
@@ -64,6 +69,8 @@ class BHonouring(Decoder):
 
     name = "b-honouring"
     aliases = ("2023",)
+    rule = "a segment opens only on a B, and a B closes the open segment and opens the next"
+    source = "Moryossef & Jiang 2023, Algorithm 1"
 
     def _segments(self, labels: list[int]) -> list[Segment]:
         return bio_to_segments(labels, b=B, i=I)
@@ -81,6 +88,7 @@ class BIgnoring(Decoder):
 
     name = "b-ignoring"
     aliases = ("upstream",)
+    rule = "any run of frames that are not O is one segment, and B is not read"
 
     def _segments(self, labels: list[int]) -> list[Segment]:
         segments: list[Segment] = []
@@ -114,6 +122,8 @@ class IRunsKept(Decoder):
     """
 
     name = "i-runs-kept"
+    rule = ("any run of frames that are not O, cut where a B closes one segment and "
+            "opens the next")
 
     def _segments(self, labels: list[int]) -> list[Segment]:
         segments: list[Segment] = []
@@ -160,6 +170,14 @@ _ALIASES: dict[str, Decoder] = {
 def decoder_names(aliases: bool = False) -> list[str]:
     """The names of the decoders, and with `aliases` their earlier names after them."""
     return list(DECODERS) + (list(_ALIASES) if aliases else [])
+
+
+def decoders_help() -> str:
+    """The decoders, for the help of a `--decode` option: each name with its rule, then
+    the earlier names that are still taken."""
+    rules = "; ".join(f"{decoder.name}: {decoder.rule}" for decoder in DECODERS.values())
+    earlier = ", ".join(f"'{alias}' for {decoder.name}" for alias, decoder in _ALIASES.items())
+    return f"{rules}. Earlier names, still taken: {earlier}"
 
 
 def get_decoder(name: str) -> Decoder:

@@ -60,7 +60,6 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import json
 import math
 import sys
 import time
@@ -72,11 +71,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
+from benchmark.prediction_file import default_name, new_record, progress_line, rle, write
 from datasets import BENCHMARK
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
-from metrics import whole_ms
-
-CACHE = dgs_data.CACHE
+from metrics import LEVELS, whole_ms
 
 # Components, fps and model settings from the 2023 job scripts (jobs/job_batch.sh):
 #   E1s: hidden_dim=256 encoder_depth=4 bidirectional
@@ -91,19 +89,6 @@ FPS = 25
 # regardless of checkpoint; for E4s the grid rates it worse, so it is not used here.
 DEFAULT_SIGN = (60.0, 50.0)
 DEFAULT_PHRASE = (80.0, 80.0)
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # their name -> ours
-
-
-def rle(values) -> list[list[int]]:
-    """Run-length encode frame labels, so they fit in the JSON."""
-    out: list[list[int]] = []
-    for value in np.asarray(values).tolist():
-        if out and out[-1][0] == value:
-            out[-1][1] += 1
-        else:
-            out.append([int(value), 1])
-    return out
 
 
 def to_frames(segments_seconds, fps: float, num_frames: int) -> list[dict]:
@@ -159,8 +144,8 @@ def main() -> None:
                         help="the benchmark dataset, by its name in datasets.BENCHMARK "
                              "(default: dgs_corpus)")
     parser.add_argument("--split", required=True, choices=["train", "validation", "test"])
-    parser.add_argument("--model", default="model_E4s-1.pth",
-                        choices=["model_E1s-1.pth", "model_E4s-1.pth", "model.pth"])
+    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(dgs_data.V2023_MODELS),
+                        help="the 2023 model, from the tag v2023 (extracted on first use)")
     parser.add_argument("--sign-b", type=float, default=DEFAULT_SIGN[0])
     parser.add_argument("--sign-o", type=float, default=DEFAULT_SIGN[1])
     parser.add_argument("--phrase-b", type=float, default=DEFAULT_PHRASE[0])
@@ -173,11 +158,10 @@ def main() -> None:
     import torch
     from utils.probs_to_segments import probs_to_segments  # noqa: E402
 
-    is_e4 = "E4" in args.model  # E4 variants add optical flow + 3D hand normalisation
+    is_e4 = dgs_data.V2023_MODELS[args.model]  # E4 variants add optical flow + 3D hand normalisation
     tag = args.model.replace("model_", "").replace(".pth", "")
-    name = "dgs" if args.dataset == "dgs_corpus" else args.dataset
     out_path = args.out or (Path(__file__).parent / "predictions" /
-                            f"{name}_{args.split}_2023_{tag}.json")
+                            default_name(args.dataset, args.split, f"2023_{tag}"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"dataset      {args.dataset}  (datasets/{BENCHMARK[args.dataset]})")
@@ -200,7 +184,7 @@ def main() -> None:
                                             hand_normalization=is_e4, optical_flow=is_e4,
                                             classes="bio")
 
-    model = torch.jit.load(str(CACHE / "v2023" / args.model))
+    model = torch.jit.load(str(dgs_data.v2023_model(args.model)))
     model.eval()
 
     thresholds = {"sign": (args.sign_b, args.sign_o),
@@ -220,9 +204,7 @@ def main() -> None:
             item["bio"]["sentence"] = torch.zeros_like(item["bio"]["sentence"])
 
         num_frames = len(item["bio"]["sign"])
-        record = {"id": item["id"], "num_frames": num_frames, "fps": fps,
-                  **({"group": clip["group"]} if clip and "group" in clip else {}),
-                  "gold_ms": {}, "gold": {}, "pred": {}, "gold_bio": {}, "pred_bio": {}}
+        record = new_record(item["id"], num_frames, fps, clip.get("group") if clip else None)
 
         for their_name, our_name in LEVELS.items():
             level_probs = probs[their_name][0]
@@ -241,19 +223,14 @@ def main() -> None:
             record["pred_bio"][our_name] = rle(level_probs.numpy().argmax(axis=1))
 
         clips.append(record)
-        print(f"  {record['id']:<24} {num_frames:>7} frames  "
-              f"sign {len(record['pred']['sign']):>5}/{len(record['gold']['sign']):<5} "
-              f"phrase {len(record['pred']['phrase']):>4}/{len(record['gold']['phrase']):<4} "
-              f"({time.time() - started:.0f}s)", flush=True)
+        print(progress_line(record, started), flush=True)
 
-    out_path.write_text(json.dumps({
-        "dataset": BENCHMARK[args.dataset], "split": args.split,
-        "model": f"2023 {tag}", "checkpoint": args.model,
-        "thresholds": {"sign": [args.sign_b, args.sign_o],
-                       "phrase": [args.phrase_b, args.phrase_o]},
-        "pipeline": "v2023 original (vendored)",
-        "clips": clips,
-    }, indent=2))
+    write(out_path,
+          {"dataset": BENCHMARK[args.dataset], "split": args.split,
+           "model": f"2023 {tag}", "checkpoint": args.model,
+           "thresholds": {"sign": [args.sign_b, args.sign_o],
+                          "phrase": [args.phrase_b, args.phrase_o]}},
+          {}, "v2023 original (vendored)", clips)
 
     print(f"\n{len(clips)} clips in {time.time() - started:.0f}s")
     print(f"wrote {out_path}")

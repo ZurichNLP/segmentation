@@ -40,9 +40,11 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
           level: str = "sentence", decode: str | None = None) -> dict:
     """Run the model over each dev clip and pool the four metrics.
 
-    Per-clip means for frame F1, IoU and `%`; mF1S from counts pooled over the
-    corpus, never averaged per clip — that is how `score.py` does it and mixing
-    the two conventions is how two numbers for one model start to disagree.
+    Each clip is scored by `frame_scores` and `segment_scores` of `metrics`, as
+    `score.py` scores one, and the clips are pooled by `aggregate`, as `score.py`
+    pools them: per-clip means for frame F1, IoU and `%`; mF1S from counts pooled
+    over the corpus, never averaged per clip. Mixing the two conventions is how two
+    numbers for one model start to disagree. With no clip scored, mF1S is 0.0.
 
     `decode` is the value of `--decode`, or None when it was not given: then the
     decoder kept in the checkpoint is used, and `b-honouring` when it keeps
@@ -52,44 +54,30 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
     from pose_format import Pose
 
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import BIO, create_bio_from_times
-    from sign_language_segmentation.utils.pose import (compute_velocity,
-                                                       preprocess_pose)
 
-    from benchmark.predict_2026 import load_checkpoint
+    from benchmark.predict_2026 import gold_labels, load_checkpoint, run_model
     from datasets.youtube_sl25 import load as yt
-    from metrics import (choose_decoder, frame_f1, frame_f1_micro, global_iou,
-                         mf1s_from_counts, segment_counts, segment_percentage)
+    from metrics import (BIO_2026_TO_OURS, aggregate, choose_decoder, frame_scores,
+                         segment_scores)
 
     model = load_checkpoint(str(checkpoint), device=device)
     decoder = choose_decoder(decode, model.stored_decode)
-    velocity = tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
 
-    specs = list(yt.clip_specs("dev", dev_filter=dev_filter))[:limit]
-    pooled = {"frame_f1": [], "frame_f1_micro": [], "iou": [], "percentage": []}
-    counts = None
+    specs = list(yt.clip_specs("validation", dev_filter=dev_filter))[:limit]
+    per_clip = []
     skipped = 0
 
     for done, spec in enumerate(specs, 1):
         try:
             with open(spec["pose_path"], "rb", buffering=4 * 1024 * 1024) as handle:
-                pose = preprocess_pose(Pose.read(handle.read()))
-            data = pose.body.data.filled(0)[:, 0, :, :3].astype(np.float32)
-            times = np.arange(len(data), dtype=np.float32) / spec["fps"]
-            if velocity:
-                data = np.concatenate([data, compute_velocity(data, times)], axis=-1)
-            with torch.no_grad():
-                log_probs = model(
-                    torch.from_numpy(data).unsqueeze(0).to(device),
-                    timestamps=torch.from_numpy(times).unsqueeze(0).to(device))
+                pose = Pose.read(handle.read())
+            log_probs, times = run_model(model, pose, spec["fps"], device)
         except Exception as error:
             print(f"  skipping {spec['id']}: {type(error).__name__}: {error}")
             skipped += 1
             continue
 
-        gold = create_bio_from_times(
-            [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-             for s in spec["sentences"]], times * 1000)
+        gold = gold_labels(spec["spans"]["phrase"], times)
         gold_segments = bio_labels_to_segments(
             torch.from_numpy(gold.astype(np.int64)))
         if not gold_segments:
@@ -98,32 +86,26 @@ def score(checkpoint: Path, dev_filter: bool, device: str, limit: int = None,
 
         predicted = log_probs[level][0].cpu().float().numpy().argmax(axis=1)
         # upstream ids to ours, the convention every metric and decoder expects
-        remap = {BIO["O"]: 0, BIO["B"]: 1, BIO["I"]: 2}
-        gold_bio = np.array([remap.get(int(v), 0) for v in gold])
-        pred_bio = np.array([remap.get(int(v), 0) for v in predicted])
+        gold_bio = np.array([BIO_2026_TO_OURS.get(int(v), 0) for v in gold])
+        pred_bio = np.array([BIO_2026_TO_OURS.get(int(v), 0) for v in predicted])
         pred_segments = decoder.decode(pred_bio)
 
-        pooled["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))
-        pooled["frame_f1_micro"].append(
-            frame_f1_micro(pred_bio, gold_bio, labels=None))
-        pooled["iou"].append(global_iou(pred_segments, gold_segments, len(data)))
-        pooled["percentage"].append(
-            segment_percentage(pred_segments, gold_segments))
-        batch = segment_counts(pred_segments, gold_segments)
-        counts = batch if counts is None else counts + batch
+        per_clip.append({**frame_scores(pred_bio, gold_bio, labels=None),
+                         **segment_scores(pred_segments, gold_segments, len(times))})
         if done % 20 == 0:
             print(f"  {done}/{len(specs)}", flush=True)
 
-    result = {key: float(np.mean(values)) for key, values in pooled.items()}
-    result["mf1s"] = float(mf1s_from_counts(counts)) if counts is not None else 0.0
-    result["clips"] = len(pooled["frame_f1"])
+    result = aggregate(per_clip)
+    if not per_clip:
+        result["mf1s"] = 0.0
+    result["clips"] = len(per_clip)
     result["skipped"] = skipped
     result["decode"] = decoder.name
     return result
 
 
 def main() -> None:
-    from metrics import decoder_names
+    from metrics import decoder_names, decoders_help
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="run directory under dist/")
@@ -135,16 +117,15 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="how the argmax labels become segments. Not given: "
-                             "the decoder kept in the checkpoint, else "
-                             "b-honouring. '2023' and 'upstream' are the earlier "
-                             "names of b-honouring and b-ignoring")
+                        help=f"how the argmax labels become segments ({decoders_help()}). "
+                             f"Not given: the decoder kept in the checkpoint, else "
+                             f"b-honouring")
     parser.add_argument("--json", type=Path, default=None,
                         help="also write the scores here, keyed by set — what "
                              "add_result_row.py reads")
     args = parser.parse_args()
 
-    from experiments.plot_segmentation import newest_checkpoint
+    from experiments.checkpoints import newest_checkpoint
 
     checkpoint = newest_checkpoint(paths.output("dist") / args.run, args.which)
     sets = ["raw", "filtered"] if args.set == "both" else [args.set]

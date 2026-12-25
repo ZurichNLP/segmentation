@@ -10,7 +10,10 @@ So this subclass adds every metric from [`../metrics/`](../metrics/), computed a
 `benchmark/score.py` computes them but in frames: a batch holds no times, so IoU,
 `%` and mF1S are scored against the gold in frames of its labels, where `score.py`
 scores them in time (`README.md` of this folder says by how much the two differ).
-It logs them beside upstream's —
+The values of the clips are averaged as `score.py` averages a table, with `aggregate`
+of `../metrics/`: frame F1, IoU and `%` are the `np.mean` of the per-clip values, and
+mF1S comes from the counts summed over the clips. The IoU, `%` and mF1S of the
+other decoders are averaged by `aggregate` too. It logs them beside upstream's —
 **on train as well as validation**, under matching names (`train_sign_iou` /
 `validation_sign_iou`, and so on) so W&B can overlay the two curves in one panel.
 
@@ -83,22 +86,16 @@ from sign_language_segmentation.metrics import bio_labels_to_segments  # noqa: E
 from sign_language_segmentation.model.model import PoseTaggingModel  # noqa: E402
 from sign_language_segmentation.utils.bio import BIO  # noqa: E402
 
-from metrics import (DECODERS, choose_decoder, frame_f1,  # noqa: E402
-                     frame_f1_micro, global_iou, mf1s_from_counts,
-                     segment_counts, segment_percentage)
+# upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2, and the names of the levels
+from metrics import (BIO_2026_TO_OURS, DECODERS, LEVELS,  # noqa: E402
+                     aggregate, choose_decoder, frame_scores, segment_scores)
 
 from experiments.masked_model import (masked_encode, masked_forward,  # noqa: E402
                                       use_masked_batchnorm)
 
-# upstream UNK=0, O=1, B=2, I=3  ->  ours O=0, B=1, I=2
-TO_OURS = {1: 0, 2: 1, 3: 2}
-
-LEVELS = {"sign": "sign", "sentence": "phrase"}  # upstream name -> ours
-
-
 def _remap(labels: torch.Tensor) -> torch.Tensor:
     out = torch.zeros_like(labels)
-    for src, dst in TO_OURS.items():
+    for src, dst in BIO_2026_TO_OURS.items():
         out[labels == src] = dst
     return out
 
@@ -107,16 +104,34 @@ def _remap(labels: torch.Tensor) -> torch.Tensor:
 CLASSES = ("O", "B", "I")
 
 
+#: the per-clip values of a level, each a list with one entry per clip, as `aggregate`
+#: of `metrics` reads them
+PER_CLIP = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s_counts")
+
+#: the per-clip values of a level under each other decoder: those of `segment_scores`,
+#: since no decoder moves the frame F1
+OTHER_PER_CLIP = ("iou", "percentage", "mf1s_counts")
+
+
 def _empty() -> dict:
-    # "others" holds, by decoder name, IoU, % and mF1S counts of the decoders
-    # that are not the decoder of the run. It stays empty outside validation.
-    return {our: {"frame_f1": [], "frame_f1_micro": [], "iou": [], "percentage": [],
-                  "counts": None, "confusion": None, "others": {}}
+    # "others" holds, by decoder name, the values of each clip (OTHER_PER_CLIP) under
+    # the decoders that are not the decoder of the run. It stays empty outside
+    # validation.
+    return {our: {**{key: [] for key in PER_CLIP}, "confusion": None, "others": {}}
             for our in LEVELS.values()}
+
+
+def _clips(lists: dict, keys) -> list[dict]:
+    """The values of each clip, from `lists`, which holds for each key one list with an
+    entry for each clip: the records `aggregate` averages."""
+    return [dict(zip(keys, clip)) for clip in zip(*(lists[key] for key in keys))]
 
 
 class ValidationMetricsModel(PoseTaggingModel):
     """PoseTaggingModel reporting the benchmark's metrics on train and validation.
+
+    Every checkpoint keeps the decoder of its run, and the velocity of its input when
+    `train.py` built it, among its hyperparameters (`__init__`).
 
     Also restores 2023's **inverse class-frequency weighting** when it is set.
     Upstream replaced that weighting with a Dice term on the sign head, so
@@ -151,6 +166,13 @@ class ValidationMetricsModel(PoseTaggingModel):
     #: checkpoint: see `__init__`.
     decoder = choose_decoder(None)
 
+    #: Whether the input of the run has velocity, from `--velocity`: `train.py` sets it
+    #: before the model is built. Kept in every checkpoint of the run as the
+    #: hyperparameter `velocity` (see `__init__`), where `load_checkpoint` of
+    #: benchmark/predict_2026.py reads it. None, the default, keeps no key: a model built
+    #: outside `train.py` keeps none, and is read off its `pose_dims`.
+    velocity = None
+
     #: The record of the run, as in its run_config.json: `train.py` sets it from
     #: `write_run_config` before the model is built. Every checkpoint keeps it
     #: under a key of its own, "run_config" (`on_save_checkpoint`). None in a dry
@@ -176,6 +198,14 @@ class ValidationMetricsModel(PoseTaggingModel):
         # does not keep it: `load_checkpoint` of benchmark/predict_2026.py
         # reads it from the file.
         self.save_hyperparameters({"decode": self.decoder.name})
+        # The velocity of the input of the run, beside the decoder, when `train.py` set
+        # it. A run whose option and data disagree (`pose_dims`, from the shape of its
+        # items) stops here, before its first step: `takes_velocity` checks the two.
+        if self.velocity is not None:
+            from benchmark.predict_2026 import takes_velocity
+
+            self.save_hyperparameters({"velocity": self.velocity})
+            takes_velocity(self)
         # The record keeps the decoder too, as `args.decode`; `train.py` sets both
         # from one decoder (`set_decoder`). A model is not built while the two
         # differ, so no checkpoint can name two decoders, and a run stops here,
@@ -296,15 +326,11 @@ class ValidationMetricsModel(PoseTaggingModel):
                     bucket["confusion"] = pair if bucket["confusion"] is None \
                         else bucket["confusion"] + pair
                     # labels=None matches score.py: average over present classes
-                    bucket["frame_f1"].append(frame_f1(pred_bio, gold_bio, labels=None))
-                    bucket["frame_f1_micro"].append(
-                        frame_f1_micro(pred_bio, gold_bio, labels=None))
-                    bucket["iou"].append(global_iou(pred_segments, gold_segments, num_frames))
-                    bucket["percentage"].append(
-                        segment_percentage(pred_segments, gold_segments))
-                    counts = segment_counts(pred_segments, gold_segments)
-                    bucket["counts"] = counts if bucket["counts"] is None \
-                        else bucket["counts"] + counts
+                    for key, value in frame_scores(pred_bio, gold_bio, labels=None).items():
+                        bucket[key].append(value)
+                    for key, value in segment_scores(pred_segments, gold_segments,
+                                                     num_frames).items():
+                        bucket[key].append(value)
 
                     if not others:
                         continue
@@ -315,14 +341,10 @@ class ValidationMetricsModel(PoseTaggingModel):
                         if name == self.decoder.name:
                             continue
                         other = bucket["others"].setdefault(
-                            name, {"iou": [], "percentage": [], "counts": None})
-                        segments = decoder.decode(pred_bio)
-                        other["iou"].append(global_iou(segments, gold_segments, num_frames))
-                        other["percentage"].append(
-                            segment_percentage(segments, gold_segments))
-                        counts = segment_counts(segments, gold_segments)
-                        other["counts"] = counts if other["counts"] is None \
-                            else other["counts"] + counts
+                            name, {key: [] for key in OTHER_PER_CLIP})
+                        for key, value in segment_scores(decoder.decode(pred_bio),
+                                                         gold_segments, num_frames).items():
+                            other[key].append(value)
 
     def step(self, batch, name: str):
         """Upstream's step, restricted to the heads that carry supervision.
@@ -375,21 +397,22 @@ class ValidationMetricsModel(PoseTaggingModel):
     def _log_collected(self, collected: dict, prefix: str, annotated=None) -> None:
         """Log means, the two IoUs' harmonic mean, and the mF1S selection metric.
 
-        `annotated` is the levels the validation set annotates; None for training
-        batches, whose levels are the run's.
+        The values of the clips are averaged by `aggregate`, as `score.py` averages
+        a table. `annotated` is the levels the validation set annotates; None for
+        training batches, whose levels are the run's.
         """
         ious, mf1s = {}, {}
         for our, bucket in collected.items():
             if not bucket["frame_f1"]:
                 continue
+            # np.mean of the per-clip values; mF1S aggregated micro over the corpus,
+            # from the summed counts, never averaged per clip
+            averaged = aggregate(_clips(bucket, PER_CLIP))
             for key in ("frame_f1", "frame_f1_micro", "iou", "percentage"):
-                self.log(f"{prefix}_{our}_{key}",
-                         sum(bucket[key]) / len(bucket[key]), prog_bar=False)
-            ious[our] = sum(bucket["iou"]) / len(bucket["iou"])
-            # mF1S is aggregated micro over the corpus, never averaged per clip
-            if bucket["counts"] is not None:
-                mf1s[our] = mf1s_from_counts(bucket["counts"])
-                self.log(f"{prefix}_{our}_mf1s", mf1s[our], prog_bar=False)
+                self.log(f"{prefix}_{our}_{key}", averaged[key], prog_bar=False)
+            ious[our] = averaged["iou"]
+            mf1s[our] = averaged["mf1s"]
+            self.log(f"{prefix}_{our}_mf1s", mf1s[our], prog_bar=False)
 
         self._log_classes(collected, prefix)
 
@@ -445,11 +468,12 @@ class ValidationMetricsModel(PoseTaggingModel):
                 if not other["iou"]:
                     continue
                 stem = f"decoders/{prefix}_{our}"
-                self.log(f"{stem}_iou_{name}", sum(other["iou"]) / len(other["iou"]))
-                self.log(f"{stem}_percentage_{name}",
-                         sum(other["percentage"]) / len(other["percentage"]))
-                # micro over the corpus, as for the decoder of the run
-                self.log(f"{stem}_mf1s_{name}", mf1s_from_counts(other["counts"]))
+                # averaged as for the decoder of the run, by `aggregate`; mF1S micro
+                # over the corpus
+                averaged = aggregate(_clips(other, OTHER_PER_CLIP),
+                                     keys=("iou", "percentage"))
+                for key in ("iou", "percentage", "mf1s"):
+                    self.log(f"{stem}_{key}_{name}", averaged[key])
 
     def _log_classes(self, collected: dict, prefix: str) -> None:
         """Per-class shares and scores, under a `classes/` prefix of their own.

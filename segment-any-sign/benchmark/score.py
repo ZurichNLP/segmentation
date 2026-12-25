@@ -61,20 +61,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from metrics import (aggregate, decoder_names, frame_f1,  # noqa: E402
-                     frame_f1_micro, get_decoder, global_iou, mf1s_from_counts,
-                     on_time_grid, segment_counts, segment_percentage)
+from benchmark.prediction_file import unrle
+from metrics import LEVELS as LEVEL_NAMES
+from metrics import (aggregate, decoder_names, decoders_help,  # noqa: E402
+                     frame_scores, get_decoder, mf1s_from_counts, on_time_grid,
+                     segment_scores)
 
-LEVELS = ("sign", "phrase")
+LEVELS = tuple(LEVEL_NAMES.values())  # ours: sign, phrase
 COLUMNS = ("frame_f1", "frame_f1_micro", "iou", "percentage", "mf1s")
 HEADERS = {"frame_f1": "F1-ma", "frame_f1_micro": "F1-mi", "iou": "IoU",
            "percentage": "%", "mf1s": "mF1S"}  # the header of each column
 SEED = re.compile(r"_s(\d+)$")  # the seed at the end of a model name
-
-
-def unrle(runs) -> np.ndarray:
-    """Expand run-length encoded frame labels."""
-    return np.concatenate([np.full(count, value, dtype=np.int64) for value, count in runs])
 
 
 def predicted_segments(clip: dict, level: str, decoder=None) -> list:
@@ -122,13 +119,10 @@ def score_clip(clip: dict, level: str, decoder=None) -> dict:
     # label set and so averaged only over classes present. A clip with no
     # annotation, predicted empty, scores 1.0 rather than 0.33 — worth 0.12 on
     # the DGS test mean.
-    result = {"frame_f1": frame_f1(pred_bio, gold_bio, labels=None),
-              "frame_f1_micro": frame_f1_micro(pred_bio, gold_bio, labels=None)}
+    result = frame_scores(pred_bio, gold_bio, labels=None)
 
     pred, gold, length = on_time_grid(pred, clip["fps"], clip["gold_ms"].get(level, []))
-    result["iou"] = global_iou(pred, gold, length)
-    result["percentage"] = segment_percentage(pred, gold)
-    result["mf1s_counts"] = segment_counts(pred, gold)
+    result.update(segment_scores(pred, gold, length))
     result["mf1s"] = mf1s_from_counts(result["mf1s_counts"])
     return result
 
@@ -306,12 +300,11 @@ def main() -> None:
                              "clip set of the 2023 paper, which included them; "
                              "the default drops them (14 of 17 DGS test clips)")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="decode the stored frame labels again with this "
-                             "decoder and score those segments, in place of the "
-                             "segments stored in the file. Not given: the stored "
-                             "segments. '2023' and 'upstream' are the earlier "
-                             "names of b-honouring and b-ignoring. A file with "
-                             "thresholds, as the 2023 models have, is refused")
+                        help=f"decode the stored frame labels again with this "
+                             f"decoder and score those segments, in place of the "
+                             f"segments stored in the file ({decoders_help()}). Not "
+                             f"given: the stored segments. A file with thresholds, "
+                             f"as the 2023 models have, is refused")
     parser.add_argument("--mean", action="store_true",
                         help="also print the mean of the files: one row of their "
                              "unrounded values, rounded once. The row of an "

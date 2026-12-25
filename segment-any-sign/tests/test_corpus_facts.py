@@ -1,0 +1,126 @@
+"""The facts of a corpus, which `train.py` reads from the adapter of its dataset.
+
+An adapter (`experiments/dataset_adapter.py`) declares the folder and the loader of its
+corpus, whether the data report describes it, and what scores a run on it when training
+ends. `train.py` reads them rather than the name of a dataset, which it still tests in
+three places (`dataset_adapter.py` names them): each test gives the facts to a stand-in
+adapter registered under a name of its own, or trains on YouTube-SL-25, and looks at what
+the run does.
+
+    cd segment-any-sign && pytest tests/test_corpus_facts.py
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+# `project`, the fixture of the working directory, for the tests of `main()`
+from tests.test_decoder_use import project
+from tests.test_locations import UPSTREAM, needs
+from tests.test_train_outputs import start_training
+
+
+def stand_in(monkeypatch, name: str, **facts):
+    """An adapter of both levels registered as `name`, with `facts`; it reads no data."""
+    from experiments.dataset_adapter import ProjectDataset, registry
+
+    adapter = type("ByHand", (ProjectDataset,), {"dataset_name": name, **facts})
+    monkeypatch.setitem(registry(), name, adapter)
+    return adapter
+
+
+def start_without_limit(monkeypatch, *arguments) -> dict:
+    """`start_training`, but `main()` is given no `--limit`: a run that is not throwaway."""
+    from experiments import train
+
+    main = train.main
+
+    def without_limit():
+        at = sys.argv.index("--limit")
+        del sys.argv[at:at + 2]
+        main()
+
+    monkeypatch.setattr(train, "main", without_limit)
+    return start_training(monkeypatch, "--run_name", "by_hand", *arguments)
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_a_youtube_run_records_the_youtube_loader_and_folder(tmp_path, monkeypatch, set_locations):
+    set_locations({"data.youtube_sl25.root": tmp_path / "youtube"})
+    args = start_training(monkeypatch, "--datasets", "youtube_25")["args"]
+
+    assert args["data_loader"] == "datasets/youtube_sl25/load.py"
+    assert args["corpus"] == args["poses"] == str(tmp_path / "youtube")
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_levels_auto_are_the_levels_of_the_adapter_of_a_dataset_of_any_name(monkeypatch):
+    stand_in(monkeypatch, "by_hand", levels=("sentence",))
+    assert start_training(monkeypatch, "--datasets", "by_hand")["args"]["levels"] == "phrase"
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_levels_auto_of_two_datasets_are_the_union_of_their_levels(monkeypatch):
+    record = start_training(monkeypatch, "--datasets", "dgs_corpus,youtube_25")
+    assert record["args"]["levels"] == "both"
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_a_youtube_run_without_max_steps_gets_the_default_of_every_dataset(monkeypatch):
+    assert start_training(monkeypatch, "--datasets", "youtube_25")["args"]["max_steps"] == 5000
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+@pytest.mark.parametrize("report", [True, False])
+def test_the_data_report_is_written_for_a_corpus_whose_adapter_asks_for_it(report, monkeypatch):
+    from experiments import train
+
+    stand_in(monkeypatch, "by_hand", data_report=report)
+    written = []
+    monkeypatch.setattr(train, "write_data_report",
+                        lambda run_dir, phrase: written.append(run_dir) or {"splits": {}})
+    start_without_limit(monkeypatch, "--datasets", "by_hand")
+
+    assert len(written) == (1 if report else 0)
+
+
+@needs(*UPSTREAM)
+def test_the_end_of_a_run_scores_a_set_with_the_script_its_adapter_names(tmp_path, monkeypatch):
+    """A stand-in whose scorer is `eval_youtube`: scored by `eval_youtube.py`, as YouTube is."""
+    import subprocess
+
+    from experiments import train
+
+    stand_in(monkeypatch, "by_hand", scorer=classmethod(lambda cls: "eval_youtube"))
+    run_dir = tmp_path / "_scratch_by_hand-2026.12.21"
+    run_dir.mkdir()
+    (run_dir / "best.ckpt").write_bytes(b"")
+    ran = []
+    done = subprocess.CompletedProcess
+    monkeypatch.setattr(subprocess, "run", lambda step, **options: ran.append(step) or done(step, 0, "", ""))
+    train.evaluate_best_checkpoint(run_dir, phrase="glosses", split="validation", val_datasets="by_hand")
+
+    scripts = [Path(step[1]).name for step in ran]
+    assert "eval_youtube.py" in scripts
+    assert "predict_2026.py" not in scripts
+
+
+@needs(*UPSTREAM)
+@pytest.mark.usefixtures("project")
+def test_the_names_of_the_datasets_are_read_without_the_spaces_around_them(tmp_path, monkeypatch,
+                                                                          set_locations):
+    """Upstream trains on `--datasets "dgs_corpus, youtube_25"` as on "dgs_corpus,youtube_25":
+    the record names the loaders of both, and the run validates on both."""
+    set_locations({"data.youtube_sl25.root": tmp_path / "youtube"})
+    args = start_training(monkeypatch, "--datasets", "dgs_corpus, youtube_25",
+                          "--val-datasets", "dgs_corpus, youtube_25")["args"]
+
+    assert args["datasets"] == args["val_datasets"] == "dgs_corpus,youtube_25"
+    assert args["data_loader"] == ("datasets/public_dgs_corpus/load.py (archive, native fps),"
+                                   "datasets/youtube_sl25/load.py")

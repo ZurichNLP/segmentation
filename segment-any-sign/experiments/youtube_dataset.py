@@ -13,7 +13,6 @@ loss entirely (`ProjectDataset`, [`dataset_adapter.py`](dataset_adapter.py)).
 from __future__ import annotations
 
 import sys
-from argparse import Namespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -25,7 +24,7 @@ from sign_language_segmentation.datasets.common import (  # noqa: E402
     Split, register_dataset)
 
 from datasets.youtube_sl25 import load as yt  # noqa: E402
-from experiments.dataset_adapter import ProjectDataset, to_ms
+from experiments.dataset_adapter import ProjectDataset
 
 
 class YouTube25Dataset(ProjectDataset):
@@ -33,56 +32,31 @@ class YouTube25Dataset(ProjectDataset):
 
     dataset_name = "youtube_25"
     levels = ("sentence",)
+    data_loader = "datasets/youtube_sl25/load.py"
 
-    def __init__(
-        self,
-        split: Split = Split.TRAIN,
-        num_frames: int = 1024,
-        velocity: bool = False,
-        fps_aug: bool = False,
-        frame_dropout: float = 0.0,
-        body_part_dropout: float = 0.0,
-        per_language: int = yt.DEV_PER_LANGUAGE,
-        dev_filter: bool = False,
-        fps_resample: bool = False,
-        tempo_stretch: bool = False,
-        limit: int | None = None,
-        **_ignored,
-    ):
-        self.split = split
-        self.num_frames = num_frames
-        self.velocity = velocity
-        self.fps_aug = fps_aug
-        self.frame_dropout = frame_dropout
-        self.body_part_dropout = body_part_dropout
-        self.dev_filter = dev_filter
-        # our frame-rate augmentation and tempo stretch, experiments/fps_augment.py;
-        # both training only
-        self.fps_resample = fps_resample
-        self.tempo_stretch = tempo_stretch
+    @classmethod
+    def corpus(cls) -> str | None:
+        return paths.lookup("data.youtube_sl25.root")
 
-        self._init_split_tracking()
-        self.items = []
-        name = "dev" if split in (Split.DEV, "dev", "validation") else "train"
-        for spec in yt.clip_specs(name, per_language=per_language,
-                                  dev_filter=dev_filter):
-            if limit is not None and len(self.items) >= limit:
-                break
-            self.items.append({
-                "id": spec["id"],
-                "pose_path": spec["pose_path"],
-                "fps": spec["fps"],
-                "total_frames": spec["total_frames"],
-                "glosses": [],      # no sign supervision: UNK, see `levels`
-                "sentences": to_ms(spec["sentences"]),
-            })
-            self._all_split_ids[split].append(spec["id"])
+    @classmethod
+    def scorer(cls) -> str:
+        """`eval_youtube.py`: YouTube-SL-25 is no benchmark dataset, and has its own scores."""
+        return "eval_youtube"
 
+    def __init__(self, split: Split = Split.TRAIN, per_language: int = yt.DEV_PER_LANGUAGE,
+                 dev_filter: bool = False, **settings):
+        """`settings` are those of `ProjectDataset`. No sign spans: the sign labels are
+        UNK, see `levels`."""
+        super().__init__(split, per_language=per_language, dev_filter=dev_filter, **settings)
         hours = sum(i["total_frames"] / i["fps"] for i in self.items) / 3600
         cues = sum(len(i["sentences"]) for i in self.items)
-        limited = f", limited to {limit}" if limit is not None else ""
+        limited = f", limited to {self.limit}" if self.limit is not None else ""
         print(f"YouTube25Dataset({split}): {len(self.items):,} videos, "
               f"{hours:,.0f} h, {cues:,} cues{limited}")
+
+    @classmethod
+    def clip_specs(cls, split: str, per_language: int, dev_filter: bool):
+        return yt.clip_specs(split, per_language=per_language, dev_filter=dev_filter)
 
     def __getitem__(self, index: int) -> dict:
         try:
@@ -94,22 +68,16 @@ class YouTube25Dataset(ProjectDataset):
 
     def get_split_manifest(self) -> dict:
         return {"dataset": self.dataset_name,
-                "source": paths.lookup("data.youtube_sl25.root"),
+                "source": self.corpus(),
                 "level": "phrase only (sign head masked)",
                 "dev_filter": self.dev_filter,
                 "splits": {s.value: sorted(ids)
                            for s, ids in self._all_split_ids.items()}}
 
     @classmethod
-    def from_args(cls, split: Split, args: Namespace, **augment_kwargs):
-        return cls(split=split,
-                   per_language=getattr(args, "dev_per_language",
-                                        yt.DEV_PER_LANGUAGE),
-                   dev_filter=getattr(args, "dev_filter", "off") == "on",
-                   fps_resample=getattr(args, "fps_resample", False),
-                   tempo_stretch=getattr(args, "tempo_stretch", False),
-                   limit=getattr(args, "limit", None),
-                   **augment_kwargs)
+    def options_from(cls, args) -> dict:
+        return {"per_language": getattr(args, "dev_per_language", yt.DEV_PER_LANGUAGE),
+                "dev_filter": getattr(args, "dev_filter", "off") == "on"}
 
 
 register_dataset(YouTube25Dataset.dataset_name, YouTube25Dataset)

@@ -21,16 +21,14 @@ of the set are those of the sign level, and the phrase loss it logs,
 from __future__ import annotations
 
 import sys
-from argparse import Namespace
-from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from datasets.poses import pose_meta
+import paths
 from datasets.signsuisse import load
 
-from experiments.dataset_adapter import ProjectDataset, to_ms
+from experiments.dataset_adapter import ProjectDataset
 from sign_language_segmentation.datasets.common import Split, register_dataset
 
 
@@ -40,37 +38,27 @@ class SignSuisseDataset(ProjectDataset):
     dataset_name = "signsuisse"
     levels = ("sign",)
     evaluation_only = True
+    figures = False
+    data_loader = "datasets/signsuisse/load.py"
 
-    def __init__(self, split: Split = Split.DEV, num_frames: int = 1024, velocity: bool = False,
-                 fps_aug: bool = False, frame_dropout: float = 0.0, body_part_dropout: float = 0.0,
-                 limit: int | None = None):
+    @classmethod
+    def corpus(cls) -> str | None:
+        return paths.lookup("data.signsuisse.root")
+
+    def __init__(self, split: Split = Split.DEV, **settings):
+        """`settings` are those of `ProjectDataset`. The frame count of a clip is read
+        from its pose header, the rate is the video's, exact."""
         if split != Split.DEV:
             raise ValueError(f"signsuisse is for validation only: it has no {split} split here "
                              f"(nothing is trained on it, and its test clips are kept for the "
                              f"benchmark)")
-        self.split = split
-        self.num_frames = num_frames
-        self.velocity = velocity
-        self.fps_aug = fps_aug
-        self.frame_dropout = frame_dropout
-        self.body_part_dropout = body_part_dropout
-
-        self.items = []
-        for spec in load.clip_specs("validation"):
-            if limit is not None and len(self.items) >= limit:
-                break
-            # the frame count from the header; the rate is the video's, exact
-            self.items.append({"id": spec["id"], "pose_path": spec["pose_path"],
-                               "fps": float(Fraction(spec["fps"])),
-                               "total_frames": pose_meta(spec["pose_path"], {})[1],
-                               "glosses": to_ms(spec["spans"]["sign"]),
-                               "sentences": to_ms(spec["spans"]["phrase"])})
-        limited = f", limited to {limit}" if limit is not None else ""
+        super().__init__(split, **settings)
+        limited = f", limited to {self.limit}" if self.limit is not None else ""
         print(f"SignSuisseDataset({split}): {len(self.items)} clips{limited}")
 
     @classmethod
-    def from_args(cls, split: Split, args: Namespace, **augment_kwargs) -> SignSuisseDataset:
-        return cls(split=split, limit=getattr(args, "limit", None), **augment_kwargs)
+    def clip_specs(cls, split: str):
+        return load.clip_specs(split)
 
 
 register_dataset(SignSuisseDataset.dataset_name, SignSuisseDataset)

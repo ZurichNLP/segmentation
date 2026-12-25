@@ -60,8 +60,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark.score import unrle
-from metrics import decoder_names, get_decoder
+from benchmark.prediction_file import decoder_named, text, unrle
+from metrics import decoder_names, decoders_help, get_decoder
 
 
 def refusal(payload: dict) -> str | None:
@@ -76,8 +76,7 @@ def refusal(payload: dict) -> str | None:
                 "probabilities with thresholds, as predict_2023.py does, and not "
                 "from its stored labels, which are the argmax. They cannot be made "
                 "again from this file")
-    # a file without the field was written before 2026-09-09, by upstream's function
-    named = payload.get("decode", "upstream")
+    named = decoder_named(payload)
     try:
         decoder = get_decoder(named)
     except ValueError as error:
@@ -142,9 +141,8 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("predictions", nargs="+", type=Path)
     parser.add_argument("--decode", required=True, choices=decoder_names(aliases=True),
-                        help="the decoder of the new segments. '2023' and 'upstream' "
-                             "are the earlier names of b-honouring and b-ignoring; "
-                             "the file gets the name of today")
+                        help=f"the decoder of the new segments ({decoders_help()}); "
+                             f"the file gets the name of today")
     parser.add_argument("--dry-run", action="store_true",
                         help="say what would change and write nothing")
     args = parser.parse_args()
@@ -154,11 +152,11 @@ def main() -> None:
     # which is refused leaves all of them as they were.
     payloads = []
     for path in args.predictions:
-        text = path.read_text()
-        payload = json.loads(text)
+        written = path.read_text()
+        payload = json.loads(written)
         # Only `pred` and `decode` may change. The file is written back whole, so
         # it must be laid out as it will be written, or every line would change.
-        if json.dumps(payload, indent=2) != text:
+        if text(payload) != written:
             raise SystemExit(
                 f"{path} is refused: it is not laid out as predict_2026.py writes "
                 f"it (json.dumps with indent=2), so writing it back would change lines "
@@ -175,7 +173,7 @@ def main() -> None:
         before = payload.get("decode", "none")
         payload, changed, total = redecode(payload, decoder)
         if not args.dry_run:
-            path.write_text(json.dumps(payload, indent=2))
+            path.write_text(text(payload))
         print(f"{path}: decode {before} -> {decoder.name}, segments changed in "
               f"{changed} of {total} clip levels"
               + ("  (dry run: not written)" if args.dry_run else ""))

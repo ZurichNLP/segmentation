@@ -32,7 +32,9 @@ The output directory is named after the **sign** thresholds, since sign-level
 evaluation is the purpose here.
 
 Model + decoder are extracted from the v2023 git tag on first run and cached, so
-neither the 6.8 MB checkpoint nor the old source lands in this repo.
+neither the 6.8 MB checkpoint nor the old source lands in this repo. Both come through
+`v2023_file` of `../public_dgs_corpus/load.py`, the model by its `v2023_model`, which
+`predict_2023.py` uses too.
 
 Annotation scheme
 -----------------
@@ -64,7 +66,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -80,6 +81,7 @@ from pose_format.utils.optical_flow import OpticalFlowCalculator
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
+from datasets.public_dgs_corpus import load as dgs_load
 from datasets.signsuisse.load import POSE_FOLDER, SIGN_MANUAL_TIER, VIDEO_FOLDER, load_test_examples
 
 # Tier names. The _AUTO suffix marks model predictions; SIGN_MANUAL is created
@@ -87,20 +89,7 @@ from datasets.signsuisse.load import POSE_FOLDER, SIGN_MANUAL_TIER, VIDEO_FOLDER
 SIGN_AUTO_TIER = "SIGN_AUTO"
 SENTENCE_AUTO_TIER = "SENTENCE_AUTO"
 
-V2023_TAG = "v2023"
-MODEL_BLOB = "sign_language_segmentation/dist/{model}"
 DECODER_BLOB = "sign_language_segmentation/src/utils/probs_to_segments.py"
-
-
-def find_repo_root() -> Path:
-    for base in [Path(__file__).resolve().parent, *Path(__file__).resolve().parents]:
-        if (base / "sign_language_segmentation").is_dir():
-            return base
-    raise RuntimeError("cannot locate the segmentation repo root")
-
-
-REPO_ROOT = find_repo_root()
-CACHE_DIR = REPO_ROOT / ".cache" / "v2023"
 
 
 def default_out_dir(poses: Path, tag: str, b: float, o: float) -> Path:
@@ -113,26 +102,9 @@ def default_out_dir(poses: Path, tag: str, b: float, o: float) -> Path:
     return poses.parent / "example_segmentation" / f"v2023_{tag}_{int(b)}_{int(o)}"
 
 
-def extract_from_tag(blob: str, destination: Path) -> Path:
-    """Pull a file out of the v2023 tag, caching it outside version control."""
-    if destination.exists():
-        return destination
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        data = subprocess.check_output(["git", "-C", str(REPO_ROOT), "show", f"{V2023_TAG}:{blob}"])
-    except subprocess.CalledProcessError as error:
-        raise SystemExit(
-            f"could not read {blob} from tag {V2023_TAG}. Fetch it first:\n"
-            f"  git fetch https://github.com/sign-language-processing/segmentation "
-            f"'+refs/tags/{V2023_TAG}:refs/tags/{V2023_TAG}'"
-        ) from error
-    destination.write_bytes(data)
-    return destination
-
-
 def load_decoder():
     """Import the v2023 probs_to_segments without installing the old package."""
-    path = extract_from_tag(DECODER_BLOB, CACHE_DIR / "probs_to_segments.py")
+    path = dgs_load.v2023_file(DECODER_BLOB)
     spec = importlib.util.spec_from_file_location("probs_to_segments_v2023", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -221,8 +193,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=None,
                         help="output dir (default: example_segmentation/v2023_<tag>_<b>_<o> "
                              "beside the poses folder)")
-    parser.add_argument("--model", default="model_E4s-1.pth",
-                        choices=["model_E4s-1.pth", "model_E1s-1.pth", "model.pth"],
+    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(dgs_load.V2023_MODELS),
                         help="v2023 checkpoint")
     parser.add_argument("--b", type=float, default=60, help="SIGN b threshold (paper: 60)")
     parser.add_argument("--o", type=float, default=50, help="SIGN o threshold (paper: 40/50/60)")
@@ -267,12 +238,12 @@ def main() -> None:
     print(f"output         {out_dir}\n")
 
     probs_to_segments = load_decoder()
-    model_path = extract_from_tag(MODEL_BLOB.format(model=args.model), CACHE_DIR / args.model)
+    model_path = dgs_load.v2023_model(args.model)
     model = torch.jit.load(str(model_path))
     model.eval()
 
     # E4 variants were trained with optical flow + 3D hand normalization
-    is_e4 = "E4" in args.model
+    is_e4 = dgs_load.V2023_MODELS[args.model]
 
     written = skipped = failed = 0
     sign_counts, sentence_counts = [], []

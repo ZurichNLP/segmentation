@@ -22,15 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytorch_lightning as pl  # noqa: E402
 
-#: reference predictions drawn beside ours when the file exists. Each carries
-#: its own model's decoding, so a row shows that model as it was benchmarked.
-REFERENCE_PREDICTIONS = {
-    "dgs_corpus": {
-        "ref_2023": "benchmark/predictions/dgs_validation_2023_E4s-1.json",
-        "ref_2026": "benchmark/predictions/dgs_validation_2026.json",
-    },
-}
-
 
 class SegmentationPlotCallback(pl.Callback):
     """Redraw and log the panels each time `monitor` reaches a new best."""
@@ -68,9 +59,9 @@ class SegmentationPlotCallback(pl.Callback):
         try:
             import wandb
 
-            from experiments.plot_segmentation import (add_reference, collect,
-                                                       plot_clips, plot_detail,
-                                                       video_path)
+            from experiments.plot_segmentation import (REFERENCES, add_reference,
+                                                       collect, plot_clips,
+                                                       plot_detail, video_path)
 
             # the trainer's own W&B run, not the global `wandb.run`: they are
             # normally the same object, but taking it from the logger means the
@@ -95,7 +86,8 @@ class SegmentationPlotCallback(pl.Callback):
                                       phrase=self.phrase, quiet=True)
                     if not records:
                         continue
-                    for key, path in REFERENCE_PREDICTIONS.get(dataset, {}).items():
+                    # the reference rows of the set, where the file exists
+                    for key, path in REFERENCES.get(dataset, {}).items():
                         full = self.root / path
                         if full.exists():
                             add_reference(records, full, key)
