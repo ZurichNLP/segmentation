@@ -279,8 +279,9 @@ def takes_velocity(model) -> bool:
         return pose_dims[1] >= 6
     # The stored value and `pose_dims` must agree.
     # shortcut: knows one extra input, velocity (three values per joint without it, six
-    # with it); change this check when the model takes another kind of input, or it
-    # will refuse a correct model, or accept a wrong one.
+    # with it); change this check when the model takes another kind of input: until
+    # then it refuses a model that adds an input, whose values per joint are then not
+    # the 3 or 6 its kept value asks for.
     values = 6 if stored else 3
     if pose_dims[1] != values:
         raise ValueError(f"the model keeps velocity={stored}, which takes {values} values per "
