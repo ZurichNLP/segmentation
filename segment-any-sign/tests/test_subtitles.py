@@ -35,7 +35,7 @@ def cues_of(text: str, folder) -> list[tuple]:
 
 
 def test_parse_vtt_keeps_the_text_of_each_cue(tmp_path):
-    # the [Music] cue is a sound marker: dropped, as before
+    # the [Music] cue is a sound marker: dropped
     assert cues_of(VTT, tmp_path) == [(1.0, 2.5, "hello"), (65.25, 66.0, "world")]
 
 
