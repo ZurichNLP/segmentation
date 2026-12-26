@@ -117,22 +117,21 @@ def check_no_leakage(stats: dict[str, dict]) -> list[str]:
 
 def label_stats(split: str, samples: int = 20, num_frames: int = 1024,
                 seed: int = 0) -> dict:
-    """BIO class balance over sampled training windows, after augmentation.
+    """BIO class balance over sampled training windows.
 
-    Sampled from the dataset as the model sees it — windowed, downsampled and
-    frame-dropped — because that is the distribution the loss actually sees, not
-    the one the raw annotation implies.
+    Each window is `num_frames` frames at the native rate from a random start, with our
+    frame dropout (a rate of up to 0.15) and the body-part dropout (0.1), as
+    `fps_augment.load_window` makes it. This augmentation is fixed here, and is not the
+    run's.
     """
     from sign_language_segmentation.datasets.common import Split
 
     from experiments.dgs_dataset import DGSCorpusDataset
 
     # velocity affects only pose dims, not labels, but pin it so the report
-    # cannot drift from what the run uses. The augmentation is fixed here, and is
-    # not the run's: upstream's fps_aug, dropouts of 0.15 and 0.1, none of ours
+    # cannot drift from what the run uses
     dataset = DGSCorpusDataset(split=Split(split), num_frames=num_frames,
-                               velocity=False, fps_aug=True, frame_dropout=0.15,
-                               body_part_dropout=0.1)
+                               velocity=False, frame_dropout=0.15, body_part_dropout=0.1)
     if len(dataset) == 0:
         return {}
 
