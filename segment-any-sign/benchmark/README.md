@@ -127,7 +127,7 @@ IoU is compared against the tuned-decoding rows (E1s\*/E4s\*), which is what we 
 - `<cmdp:Task>Joke</cmdp:Task>` documents are dropped, taking the test split from 10 documents to 9.
 - **Another dataset than DGS has no TFDS build**: how the script reads its clips is in its docstring, under "Another dataset".
 
-The 2023 scripts take the files of the tag `v2023` of the repository they read, the weights of a model and the decoder of `run_2023_segmentation.py`, from the tag on first use, into `.cache/v2023/` at its root (`v2023_file` of [`../datasets/public_dgs_corpus/load.py`](../datasets/public_dgs_corpus/load.py)), so `predict_2023.py` also runs on a fresh clone, once the tag is fetched. Each file is written to a temporary file in that folder and renamed, so a killed write leaves no cut file under its name.
+The 2023 scripts take the files of the tag `v2023` of the repository they read, the weights of a model and the decoder of `run_2023_segmentation.py`, from the tag on first use, into `.cache/v2023/` at its root (`v2023_file` of [`../datasets/v2023_tag.py`](../datasets/v2023_tag.py)), so `predict_2023.py` also runs on a fresh clone, once the tag is fetched. Each file is written to a temporary file in that folder and renamed, so a killed write leaves no cut file under its name.
 
 ### The 2026 model (unconfirmed)
 

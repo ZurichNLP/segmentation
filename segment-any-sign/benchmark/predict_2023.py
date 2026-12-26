@@ -72,7 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import paths
 from benchmark.prediction_file import default_name, new_record, progress_line, rle, write
-from datasets import BENCHMARK
+from datasets import BENCHMARK, v2023_tag
 from datasets.public_dgs_corpus import load as dgs_data  # noqa: E402
 from metrics import LEVELS, whole_ms
 
@@ -144,7 +144,7 @@ def main() -> None:
                         help="the benchmark dataset, by its name in datasets.BENCHMARK "
                              "(default: dgs_corpus)")
     parser.add_argument("--split", required=True, choices=["train", "validation", "test"])
-    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(dgs_data.V2023_MODELS),
+    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(v2023_tag.V2023_MODELS),
                         help="the 2023 model, from the tag v2023 (extracted on first use)")
     parser.add_argument("--sign-b", type=float, default=DEFAULT_SIGN[0])
     parser.add_argument("--sign-o", type=float, default=DEFAULT_SIGN[1])
@@ -158,7 +158,7 @@ def main() -> None:
     import torch
     from utils.probs_to_segments import probs_to_segments  # noqa: E402
 
-    is_e4 = dgs_data.V2023_MODELS[args.model]  # E4 variants add optical flow + 3D hand normalisation
+    is_e4 = v2023_tag.V2023_MODELS[args.model]  # E4 variants add optical flow + 3D hand normalisation
     tag = args.model.replace("model_", "").replace(".pth", "")
     out_path = args.out or (Path(__file__).parent / "predictions" /
                             default_name(args.dataset, args.split, f"2023_{tag}"))
@@ -184,7 +184,7 @@ def main() -> None:
                                             hand_normalization=is_e4, optical_flow=is_e4,
                                             classes="bio")
 
-    model = torch.jit.load(str(dgs_data.v2023_model(args.model)))
+    model = torch.jit.load(str(v2023_tag.v2023_model(args.model)))
     model.eval()
 
     thresholds = {"sign": (args.sign_b, args.sign_o),

@@ -4,6 +4,9 @@ The file is `paths.local.yaml` when it exists, otherwise `paths.uzh.yaml`, both
 beside this module. Exactly one of them is read: they are never merged.
 `paths.example.yaml` is the template, and says what each folder must contain.
 
+Three folders of the repository itself are not in the file: `ROOT`, the folder of this
+module, `REPO_ROOT`, the root of the repository, and `REPO_CACHE`, its `.cache`.
+
 Code asks for a location inside the function that uses it:
 
     import paths
@@ -48,6 +51,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent            # segment-any-sign/
+REPO_ROOT = ROOT.parent
+REPO_CACHE = REPO_ROOT / ".cache"
 LOCAL_FILE = ROOT / "paths.local.yaml"
 DEFAULT_FILE = ROOT / "paths.uzh.yaml"
 EXAMPLE_NAME = "paths.example.yaml"

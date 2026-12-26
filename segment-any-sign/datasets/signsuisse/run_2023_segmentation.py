@@ -33,7 +33,7 @@ evaluation is the purpose here.
 
 Model + decoder are extracted from the v2023 git tag on first run and cached, so
 neither the 6.8 MB checkpoint nor the old source lands in this repo. Both come through
-`v2023_file` of `../public_dgs_corpus/load.py`, the model by its `v2023_model`, which
+`v2023_file` of `../v2023_tag.py`, the model by its `v2023_model`, which
 `predict_2023.py` uses too.
 
 Annotation scheme
@@ -81,7 +81,7 @@ from pose_format.utils.optical_flow import OpticalFlowCalculator
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
-from datasets.public_dgs_corpus import load as dgs_load
+from datasets import v2023_tag
 from datasets.signsuisse.load import POSE_FOLDER, SIGN_MANUAL_TIER, VIDEO_FOLDER, load_test_examples
 
 # Tier names. The _AUTO suffix marks model predictions; SIGN_MANUAL is created
@@ -104,7 +104,7 @@ def default_out_dir(poses: Path, tag: str, b: float, o: float) -> Path:
 
 def load_decoder():
     """Import the v2023 probs_to_segments without installing the old package."""
-    path = dgs_load.v2023_file(DECODER_BLOB)
+    path = v2023_tag.v2023_file(DECODER_BLOB)
     spec = importlib.util.spec_from_file_location("probs_to_segments_v2023", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -193,7 +193,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=None,
                         help="output dir (default: example_segmentation/v2023_<tag>_<b>_<o> "
                              "beside the poses folder)")
-    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(dgs_load.V2023_MODELS),
+    parser.add_argument("--model", default="model_E4s-1.pth", choices=list(v2023_tag.V2023_MODELS),
                         help="v2023 checkpoint")
     parser.add_argument("--b", type=float, default=60, help="SIGN b threshold (paper: 60)")
     parser.add_argument("--o", type=float, default=50, help="SIGN o threshold (paper: 40/50/60)")
@@ -238,12 +238,12 @@ def main() -> None:
     print(f"output         {out_dir}\n")
 
     probs_to_segments = load_decoder()
-    model_path = dgs_load.v2023_model(args.model)
+    model_path = v2023_tag.v2023_model(args.model)
     model = torch.jit.load(str(model_path))
     model.eval()
 
     # E4 variants were trained with optical flow + 3D hand normalization
-    is_e4 = dgs_load.V2023_MODELS[args.model]
+    is_e4 = v2023_tag.V2023_MODELS[args.model]
 
     written = skipped = failed = 0
     sign_counts, sentence_counts = [], []

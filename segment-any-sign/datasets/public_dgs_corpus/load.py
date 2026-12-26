@@ -45,19 +45,17 @@ re-resolved by file name into the archive. A function that takes `backup` or
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import types
-import uuid
 from pathlib import Path
 
 import paths
+from paths import REPO_CACHE
 
 from datasets.poses import pose_meta
+from datasets.v2023_tag import git_show
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-CACHE = REPO_ROOT / ".cache"
-SRC = CACHE / "v2023_src"
+SRC = REPO_CACHE / "v2023_src"
 
 # The TFDS build on this cluster is `holistic-25`, so that route serves 25fps
 # only. `iter_clips_native` reads the archived .pose downloads instead, which are
@@ -88,51 +86,6 @@ VENDORED = {
     "utils/probs_to_segments.py": "v2023",
     "utils/__init__.py": "v2023",
 }
-
-
-def git_show(ref: str, path: str) -> bytes:
-    try:
-        return subprocess.check_output(["git", "-C", str(REPO_ROOT), "show", f"{ref}:{path}"])
-    except subprocess.CalledProcessError as error:
-        raise SystemExit(
-            f"cannot read {path} from {ref}. Fetch the tag with\n"
-            f"  git fetch https://github.com/sign-language-processing/segmentation "
-            f"'+refs/tags/v2023:refs/tags/v2023'") from error
-
-
-#: The 2023 models of the tag `v2023`, by file name: whether each was trained with optical
-#: flow and 3D hand normalisation, as v2023's job scripts trained the E4 models.
-V2023_MODELS = {"model_E1s-1.pth": False, "model_E4s-1.pth": True, "model.pth": False}
-
-#: where the files of the tag `v2023` that the 2023 scripts read are kept, outside version
-#: control: the weights of its models, and its decoder
-V2023_CACHE = CACHE / "v2023"
-
-
-def v2023_file(blob: str) -> Path:
-    """The file `blob` of the tag `v2023`, kept in `V2023_CACHE` under its own name.
-
-    A fresh clone has none: on first use the file is read from the tag with `git_show`,
-    written to a temporary file of a name of its own in that folder, and renamed over the
-    name. So a write that is killed, or two jobs that start together, leave under the name
-    the whole file or nothing; a temporary file a kill leaves is never read. A file
-    already there is left as it is.
-    """
-    path = V2023_CACHE / Path(blob).name
-    if not path.exists():
-        data = git_show("v2023", blob)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.part")
-        temporary.write_bytes(data)
-        os.replace(temporary, path)
-    return path
-
-
-def v2023_model(name: str) -> Path:
-    """The weights of the 2023 model `name`, from the tag `v2023` (`v2023_file`)."""
-    if name not in V2023_MODELS:
-        raise ValueError(f"no 2023 model {name!r}: {', '.join(V2023_MODELS)}")
-    return v2023_file(f"sign_language_segmentation/dist/{name}")
 
 
 def vendor_v2023() -> None:
@@ -408,7 +361,7 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
         # loader derives its train set
         wanted, excluded = None, dev_ids | test_ids
 
-    cache_path = CACHE / "dgs_pose_meta.json"
+    cache_path = REPO_CACHE / "dgs_pose_meta.json"
     try:
         cache = json.loads(cache_path.read_text())
     except (OSError, ValueError):
@@ -447,7 +400,7 @@ def clip_specs_native(split: str = "test", backup: str | None = None,
                    "sentences": person_sentences}
 
     if len(cache) != cache_size:
-        CACHE.mkdir(parents=True, exist_ok=True)
+        REPO_CACHE.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(cache))
 
 
