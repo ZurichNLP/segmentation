@@ -8,8 +8,6 @@ filters and gold that [`../benchmark/`](../benchmark/) scores, and then calls
 
 `main()` resolves every option of a run first (`resolve_options`), then replaces the
 names of upstream's package that a run needs replaced (`patch_upstream`), then trains.
-This file does many things, from the options of a run to its end, in one module.
-Splitting it by responsibility is a separate refactor.
 
 Every hyperparameter is upstream's `args.py`; anything not passed keeps its 2026
 default **except** for the overrides below. Augmentation and all three dropouts
