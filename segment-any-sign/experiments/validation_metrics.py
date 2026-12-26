@@ -435,7 +435,7 @@ class ValidationMetricsModel(PoseTaggingModel):
         # still worked, but the number itself was meaningless. The same holds for
         # a validation set without gold at a level the run trains.
         annotated = self.levels if annotated is None else annotated
-        supervised = [our for our, upstream in (("sign", "sign"), ("phrase", "sentence"))
+        supervised = [our for upstream, our in LEVELS.items()
                       if upstream in self.levels and upstream in annotated]
         # At validation the mF1S of each level of the mean is logged at every
         # validation, 0.0 when no clip was scored at it, the value the mean

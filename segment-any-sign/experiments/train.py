@@ -387,12 +387,12 @@ def resolve_options(args, mine, rest, registered) -> argparse.Namespace:
     # training dataset, `both`: upstream refuses the name where the data is built.
     levels = mine.levels
     if levels == "auto":
-        annotated = tuple(level for level in ("sign", "sentence")
-                          if any(level in adapter.levels for adapter in trained))
-        levels = {("sign",): "sign", ("sentence",): "phrase"}.get(annotated, "both")
-    ValidationMetricsModel.levels = {"both": ("sign", "sentence"),
-                                     "sign": ("sign",),
-                                     "phrase": ("sentence",)}[levels]
+        annotated = [level for level in OUR_NAME
+                     if any(level in adapter.levels for adapter in trained)]
+        levels = OUR_NAME[annotated[0]] if len(annotated) == 1 else "both"
+    # the levels `--levels` names, by upstream's names, in the order of `LEVELS`
+    ValidationMetricsModel.levels = tuple(level for level in OUR_NAME
+                                          if levels in ("both", OUR_NAME[level]))
     args.levels = levels
     # The mean mF1S of a validation set runs over the levels the run trains and
     # the set annotates, the `levels` of its adapter (dataset_adapter.py). A set
