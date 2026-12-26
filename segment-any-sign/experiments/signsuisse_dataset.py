@@ -25,7 +25,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import paths
 from datasets.signsuisse import load
 
 from experiments.dataset_adapter import ProjectDataset
@@ -39,11 +38,6 @@ class SignSuisseDataset(ProjectDataset):
     levels = ("sign",)
     evaluation_only = True
     figures = False
-    data_loader = "datasets/signsuisse/load.py"
-
-    @classmethod
-    def corpus(cls) -> str | None:
-        return paths.lookup("data.signsuisse.root")
 
     def __init__(self, split: Split = Split.DEV, **settings):
         """`settings` are those of `ProjectDataset`. The frame count of a clip is read
