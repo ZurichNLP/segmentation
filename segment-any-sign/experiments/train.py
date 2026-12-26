@@ -948,6 +948,10 @@ def inverse_class_weights(args, levels, cache_dir: Path = None,
     balance the formula was written against. The weights carried over are then
     deterministic and use 2023's rule unchanged.
 
+    The source must annotate every level in `levels`: a level without a span there has no
+    B and no I to measure, and the run stops with an error that says what to do. That is
+    checked before the cache is read.
+
     Cached in the folder `outputs.cache` of the paths file, keyed by dataset,
     level set, phrase definition and the clip list itself, so a changed split
     can never silently reuse old weights.
@@ -969,6 +973,8 @@ def inverse_class_weights(args, levels, cache_dir: Path = None,
     """
     import hashlib
 
+    from metrics import LEVELS
+
     from sign_language_segmentation.datasets.common import (DATASET_REGISTRY,
                                                             Split)
     from sign_language_segmentation.utils.bio import BIO
@@ -977,6 +983,15 @@ def inverse_class_weights(args, levels, cache_dir: Path = None,
     dataset = DATASET_REGISTRY[name].from_args(
         Split.TRAIN, args, num_frames=args.num_frames, velocity=args.velocity,
         fps_aug=False, frame_dropout=0.0, body_part_dropout=0.0)
+    spans_for = {"sign": "glosses", "sentence": "sentences"}
+    for level in levels:
+        if not any(item[spans_for[level]] for item in dataset.items):
+            chosen = "--weights-from" if source else "the first of --datasets"
+            raise SystemExit(
+                f"{name}, the dataset the class weights are measured on ({chosen}), has no "
+                f"{LEVELS[level]} span, and this run trains the {LEVELS[level]} level. Measure "
+                f"them on a dataset that annotates it, with --weights-from, or give them as an "
+                f"'O,B,I' triple, with --class-weights, such as '2,20,1'.")
 
     signature = hashlib.sha256(
         repr([(item["id"], item["total_frames"], len(item["glosses"]),
@@ -1009,7 +1024,6 @@ def inverse_class_weights(args, levels, cache_dir: Path = None,
         warn_if_o_dominates(weights)
         return weights
 
-    spans_for = {"sign": "glosses", "sentence": "sentences"}
     weights = {}
     for level in levels:
         b = i = total = 0
