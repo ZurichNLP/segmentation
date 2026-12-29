@@ -1046,7 +1046,7 @@ def inverse_class_weights(args, levels, cache_dir: Path = None,
         if scheme == "inverse-b":
             # B by inverse frequency, anchored so I would be 1; O and I by hand
             by_class = {BIO["O"]: 1.0, BIO["I"]: IO_RATIO,
-                        BIO["B"]: (i / b) if b else 1.0}
+                        BIO["B"]: i / b}
         else:
             by_class = {index: (total / counts[index]) if counts[index] else 0.0
                         for index in counts}
