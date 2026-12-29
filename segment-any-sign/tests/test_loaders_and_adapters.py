@@ -29,6 +29,23 @@ def test_the_youtube_loader_refuses_a_split_it_does_not_have(split):
         next(yt.clip_specs(split))
 
 
+@needs("pose_format")
+@pytest.mark.usefixtures("youtube")
+def test_the_youtube_loader_filters_the_validation_videos_only_on_request(monkeypatch):
+    """`dev_filter` keeps the validation videos that `dev_keep` names; without it, all."""
+    from datasets.youtube_sl25 import load as yt
+
+    def ids(**options):
+        return [spec["id"] for spec in yt.clip_specs("validation", per_language=1, **options)]
+
+    validation = ids()
+    assert len(validation) == 2                 # one video of each of the two languages
+    kept = validation[1:]
+    monkeypatch.setattr(yt, "dev_keep", lambda per_language: set(kept))
+    assert ids(dev_filter=True) == kept
+    assert ids() == validation
+
+
 @needs(*UPSTREAM)
 @pytest.mark.usefixtures("youtube")
 def test_the_youtube_adapter_refuses_the_test_split():

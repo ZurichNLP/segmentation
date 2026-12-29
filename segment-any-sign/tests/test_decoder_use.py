@@ -1060,7 +1060,7 @@ def youtube_clip(tmp_path, monkeypatch):
     pose_path.write_bytes(b"")
     spec = {"id": "by_hand", "fps": 50.0, "pose_path": str(pose_path),
             "spans": {"sign": [], "phrase": [{"start_time": 0.07, "end_time": 0.11}]}}
-    monkeypatch.setattr(youtube, "clip_specs", lambda split, **options: iter([spec]))
+    monkeypatch.setattr(youtube, "clip_specs", lambda split, **options: iter([spec] if split == "validation" else []))
     # the pose is not read: nine empty frames of 50 joints
     empty = types.SimpleNamespace(body=types.SimpleNamespace(
         data=np.ma.zeros((len(PREDICTED_IDS), 1, 50, 3))))
