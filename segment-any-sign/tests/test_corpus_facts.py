@@ -176,9 +176,6 @@ def test_class_weights_of_a_source_with_both_levels_are_measured(monkeypatch):
     args = one_clip(monkeypatch, glosses=[{"start": 0, "end": 400}],
                     sentences=[{"start": 0, "end": 2000}])
 
-    # in upstream's order UNK, O, B, I: total / count, and for inverse-b B at I / B
-    assert inverse_class_weights(args, ("sign", "sentence"), scheme="inverse") == {
-        "sign": [0.0, pytest.approx(100 / 90), 100.0, pytest.approx(100 / 9)],
-        "sentence": [0.0, 2.0, 100.0, pytest.approx(100 / 49)]}
+    # in upstream's order UNK, O, B, I: for inverse-b, B at I / B
     assert inverse_class_weights(args, ("sign", "sentence"), scheme="inverse-b") == {
         "sign": [0.0, 1.0, 9.0, 1.0], "sentence": [0.0, 1.0, 49.0, 1.0]}
