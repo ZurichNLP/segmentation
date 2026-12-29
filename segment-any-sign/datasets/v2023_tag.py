@@ -3,10 +3,8 @@
 `git_show` reads a file of a ref of the repository. `v2023_file` gives a file of the tag
 `v2023`, kept in `V2023_CACHE`, in the `.cache` of the repository, which git ignores, and
 written there from the tag on first use; `v2023_model` gives the weights of a 2023 model of
-`V2023_MODELS` that way. `../benchmark/predict_2023.py`,
-`signsuisse/run_2023_segmentation.py` and the Public DGS Corpus loader, which vendors the
-2023 source with `git_show`, read them. The module imports only the standard library and
-`paths`, so that the environment of the 2023 model imports it.
+`V2023_MODELS` that way. The module imports only the standard library and `paths`, so that
+the environment of the 2023 model imports it.
 """
 
 from __future__ import annotations
