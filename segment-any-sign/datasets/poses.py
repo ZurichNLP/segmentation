@@ -1,10 +1,12 @@
 """A .pose file's frame rate and frame count, read from its header without decoding the body.
 
 `pose_meta` gives them, which is what a training adapter needs up front: it reads its
-windows itself. The Public DGS Corpus loader (`public_dgs_corpus/load.py`,
-`clip_specs_native`) and the SignSuisse adapter (`experiments/signsuisse_dataset.py`)
-read their pose files this way. pose-format is imported inside the function, so that
-every environment can import this module.
+windows itself. The loaders of the Public DGS Corpus (`public_dgs_corpus/load.py`,
+`clip_specs_native`) and of YouTube-SL-25 (`youtube_sl25/load.py`, its header cache),
+and the adapters of `experiments/`, for a clip whose loader gives no frame count
+(`ProjectDataset`, `experiments/dataset_adapter.py`), read their pose files this way.
+pose-format is imported inside the function, so that every environment can import this
+module.
 """
 
 from __future__ import annotations

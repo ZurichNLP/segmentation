@@ -127,6 +127,6 @@ def test_a_dataset_with_an_adapter_is_registered_under_its_benchmark_name():
     `registry()` is where train.py registers its adapters.
     """
     from datasets import BENCHMARK
-    from experiments.train import registry
+    from experiments.dataset_adapter import registry
 
     assert set(BENCHMARK) <= set(registry())

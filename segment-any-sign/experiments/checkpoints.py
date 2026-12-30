@@ -22,6 +22,9 @@ callbacks and in their order, so `last.ckpt` keeps upstream's state of the
 same validation: what a run resumed from it would read. `train.py` has no
 option to resume yet, and a resume into a new run folder makes upstream's
 callback forget its best score.
+
+`checkpoints` and `newest_checkpoint` find the checkpoints of a run folder, for every
+script that reads one.
 """
 
 from __future__ import annotations
@@ -32,6 +35,24 @@ from pathlib import Path
 import torch
 from lightning_fabric.plugins.io.torch_io import TorchCheckpointIO
 from pytorch_lightning.callbacks import ModelCheckpoint
+
+
+def checkpoints(run_dir: Path, which: str = "best") -> list[Path]:
+    """The `best*.ckpt`, or with `which="last"` the `last*.ckpt`, of a run folder, oldest first.
+
+    Lightning appends -v1, -v2 rather than overwriting, so a second run with the same
+    name and date leaves the earlier run's file beside its own: the newest is the last
+    by time, not by name.
+    """
+    return sorted(Path(run_dir).glob(f"{which}*.ckpt"), key=lambda p: p.stat().st_mtime)
+
+
+def newest_checkpoint(run_dir: Path, which: str = "best") -> Path:
+    """The newest of `checkpoints`; an error when the folder holds none."""
+    found = checkpoints(run_dir, which)
+    if not found:
+        raise FileNotFoundError(f"no {which}*.ckpt under {run_dir}")
+    return found[-1]
 
 
 class WholeFileCheckpointIO(TorchCheckpointIO):

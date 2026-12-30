@@ -35,7 +35,13 @@ PAPER_COUNTS = {"train": (296, 583), "dev": (6, 12), "test": (9, 17)}
 
 
 def split_stats(split: str, phrase: str = "glosses") -> dict:
-    """Per-split counts, durations and segment statistics. Reads headers only."""
+    """Per-split counts, durations and segment statistics. Reads headers only.
+
+    `split` is upstream's name, as the report keys are (`dev`); the loader is asked for
+    it under its own name (`LOADER_SPLITS`).
+    """
+    from experiments.dataset_adapter import LOADER_SPLITS
+
     docs, videos = set(), 0
     unannotated, frames, seconds = 0, 0, 0.0
     fps_seen: Counter = Counter()
@@ -43,7 +49,7 @@ def split_stats(split: str, phrase: str = "glosses") -> dict:
     sign_dur, phrase_dur = [], []
     problems: list[str] = []
 
-    for spec in dgs_data.clip_specs_native(split):
+    for spec in dgs_data.clip_specs(LOADER_SPLITS[split], phrase=phrase):
         videos += 1
         docs.add(dgs_data.document_id(spec["id"].rsplit("_", 1)[0]))
         frames += spec["total_frames"]
@@ -51,7 +57,7 @@ def split_stats(split: str, phrase: str = "glosses") -> dict:
         seconds += duration
         fps_seen[spec["fps"]] += 1
 
-        spans = dgs_data.sign_phrase_spans(spec["sentences"], phrase=phrase)
+        spans = spec["spans"]
         if not spans["sign"]:
             unannotated += 1
         n_sign.append(len(spans["sign"]))
@@ -111,11 +117,12 @@ def check_no_leakage(stats: dict[str, dict]) -> list[str]:
 
 def label_stats(split: str, samples: int = 20, num_frames: int = 1024,
                 seed: int = 0) -> dict:
-    """BIO class balance over sampled training windows, after augmentation.
+    """BIO class balance over sampled training windows.
 
-    Sampled from the dataset as the model sees it — windowed, downsampled and
-    frame-dropped — because that is the distribution the loss actually sees, not
-    the one the raw annotation implies.
+    Each window is `num_frames` frames at the native rate from a random start, with our
+    frame dropout (a rate of up to 0.15) and the body-part dropout (0.1), as
+    `fps_augment.load_window` makes it. This augmentation is fixed here, and is not the
+    run's.
     """
     from sign_language_segmentation.datasets.common import Split
 
@@ -124,7 +131,7 @@ def label_stats(split: str, samples: int = 20, num_frames: int = 1024,
     # velocity affects only pose dims, not labels, but pin it so the report
     # cannot drift from what the run uses
     dataset = DGSCorpusDataset(split=Split(split), num_frames=num_frames,
-                               velocity=False)
+                               velocity=False, frame_dropout=0.15, body_part_dropout=0.1)
     if len(dataset) == 0:
         return {}
 

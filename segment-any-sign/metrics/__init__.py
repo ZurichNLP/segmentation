@@ -8,8 +8,10 @@ from metrics.decoders import (
     IRunsKept,
     choose_decoder,
     decoder_names,
+    decoders_help,
     get_decoder,
 )
+from metrics.labels import BIO_2026_TO_OURS, LEVELS
 from metrics.segmentation import (
     MF1S_THRESHOLDS,
     aggregate,
@@ -17,6 +19,7 @@ from metrics.segmentation import (
     evaluate_level,
     frame_f1,
     frame_f1_micro,
+    frame_scores,
     global_iou,
     greedy_match,
     iou_matrix,
@@ -25,12 +28,15 @@ from metrics.segmentation import (
     on_time_grid,
     segment_counts,
     segment_percentage,
+    segment_scores,
     segments_to_bio,
     whole_ms,
 )
 
 __all__ = [
+    "BIO_2026_TO_OURS",
     "DECODERS",
+    "LEVELS",
     "MF1S_THRESHOLDS",
     "BHonouring",
     "BIgnoring",
@@ -40,9 +46,11 @@ __all__ = [
     "bio_to_segments",
     "choose_decoder",
     "decoder_names",
+    "decoders_help",
     "evaluate_level",
     "frame_f1",
     "frame_f1_micro",
+    "frame_scores",
     "get_decoder",
     "global_iou",
     "greedy_match",
@@ -52,6 +60,7 @@ __all__ = [
     "on_time_grid",
     "segment_counts",
     "segment_percentage",
+    "segment_scores",
     "segments_to_bio",
     "whole_ms",
 ]

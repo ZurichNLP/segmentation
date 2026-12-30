@@ -24,12 +24,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import paths
+from metrics import DECODERS, LEVELS
 
-LEVELS = {"sign": "sign", "sentence": "phrase"}
-
-#: the validation sets whose clips this script reads, and so the only ones it draws;
-#: train.py draws the figures of a run for these (`figure_sets`)
-DATASETS = ("youtube_25", "dgs_corpus")
+#: The reference rows drawn beside ours, by validation set: the committed validation
+#: predictions of the 2023 model and of the shipped 2026 model, relative to
+#: `segment-any-sign/`. Each file carries its own model's decoding, so a row shows that
+#: model as it was benchmarked. The figures draw validation clips whatever split a run
+#: is scored on, so these are validation files. Read by the figures of a run, during it
+#: (`plot_callback.py`) and at its end (`train.plot_references`).
+REFERENCES = {
+    "dgs_corpus": {
+        "ref_2023": "experiments/predictions/2023_E4s_tuned.json",
+        "ref_2026": "experiments/predictions/2026_shipped.json",
+    },
+}
 
 #: (record key, row label, colour). A row is drawn only if some record has it,
 #: so the same function serves a plain gold-vs-ours panel and a comparison.
@@ -48,18 +56,13 @@ CAPTION = {
                 "decoding, which ignores B, exactly as benchmarked.",
 }
 
-#: The caption of the row "ours", by the decoder that made its segments
-#: (`../metrics/decoders.py`): the row is only readable with it.
+#: The caption of the row "ours", by the decoder that made its segments: its name, where
+#: it is published, and its rule (`../metrics/decoders.py`). The row is only readable
+#: with it.
 PRED_CAPTION = {
-    "b-honouring": "ours — our model's argmax, decoded with b-honouring (Moryossef & "
-                   "Jiang 2023, Algorithm 1): a segment opens only on a B, and a B "
-                   "closes the open segment and opens the next.",
-    "b-ignoring": "ours — our model's argmax, decoded with b-ignoring: any run of "
-                  "frames that are not O is one segment, and B is not read.",
-    "i-runs-kept": "ours — our model's argmax, decoded with i-runs-kept: any run of "
-                   "frames that are not O, cut where a B closes one segment and "
-                   "opens the next.",
-}
+    name: (f"ours — our model's argmax, decoded with {name}"
+           + (f" ({decoder.source})" if decoder.source else "") + f": {decoder.rule}.")
+    for name, decoder in DECODERS.items()}
 
 
 def caption_of(row: str, records: list[dict]) -> str:
@@ -109,19 +112,10 @@ def reuse_note(given: str | None, records: list[dict]) -> str | None:
             f"without --reuse to decode again.")
 
 
-def newest_checkpoint(run_dir: Path, which: str = "best") -> Path:
-    """Newest matching checkpoint. Two runs sharing a directory produce
-    `best.ckpt` and `best-v1.ckpt`; picking by name alone silently scores the
-    older one."""
-    found = sorted(run_dir.glob(f"{which}*.ckpt"), key=lambda p: p.stat().st_mtime)
-    if not found:
-        raise FileNotFoundError(f"no {which}*.ckpt under {run_dir}")
-    return found[-1]
-
-
 # one loader for every evaluation path, so a checkpoint that scores in the
 # benchmark also plots here — see benchmark/predict_2026.py
-from benchmark.predict_2026 import load_checkpoint  # noqa: E402,F401
+from benchmark.predict_2026 import (gold_labels, load_checkpoint,  # noqa: E402,F401
+                                     run_model, takes_velocity)
 
 
 def _spans(decoder, labels) -> list[tuple[int, int]]:
@@ -177,24 +171,11 @@ def add_reference(records: list[dict], predictions: Path, key: str,
     return matched
 
 
-def predict_clip(model, pose, fps: float, velocity: bool, device: str):
-    """Full-clip forward, returning per-level argmax BIO in upstream ids."""
-    import torch
-
-    from sign_language_segmentation.utils.pose import (compute_velocity,
-                                                       preprocess_pose)
-
-    pose = preprocess_pose(pose)
-    data = pose.body.data.filled(0)[:, 0, :, :3].astype(np.float32)
-    times = np.arange(len(data), dtype=np.float32) / fps
-    if velocity:
-        data = np.concatenate([data, compute_velocity(data, times)], axis=-1)
-
-    with torch.no_grad():
-        log_probs = model(torch.from_numpy(data).unsqueeze(0).to(device),
-                          timestamps=torch.from_numpy(times).unsqueeze(0).to(device))
+def predict_clip(model, pose, fps: float, device: str):
+    """Full-clip forward (`run_model`), returning per-level argmax BIO in upstream ids."""
+    log_probs, times = run_model(model, pose, fps, device)
     return ({name: log_probs[name][0].cpu().numpy().argmax(-1)
-             for name in log_probs}, len(data), times)
+             for name in log_probs}, len(times), times)
 
 
 def plot_clips(records: list[dict], out_path: Path, title: str = "",
@@ -251,7 +232,9 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
             phrase: str = "sentence", quiet: bool = False, decode: str | None = None):
     """Run the model over `clips` validation videos and return plot records.
 
-    `dataset` is one of `DATASETS`, the corpora whose clips this script reads; any
+    `dataset` is a registered dataset whose adapter draws figures (`figure_sets` of
+    dataset_adapter.py); its validation clips are those of the adapter's loader call
+    (`clip_specs`), with the phrase of `phrase` where the corpus has a choice. Any
     other name is refused, rather than drawn with another corpus's clips.
 
     `model` is either a checkpoint path, which is loaded, or a live module, which
@@ -264,17 +247,18 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     reads it), and a model that is training carries it as `decoder`. Each record
     names the decoder under `decode`.
     """
-    if dataset not in DATASETS:
-        raise ValueError(f"plot_segmentation.py draws the clips of {', '.join(DATASETS)}, "
+    from experiments.dataset_adapter import figure_sets, registry
+
+    drawn = figure_sets(registry())
+    if dataset not in drawn:
+        raise ValueError(f"plot_segmentation.py draws the clips of {', '.join(drawn)}, "
                          f"not of {dataset!r}")
 
     import torch
     from pose_format import Pose
 
-    from metrics import DECODERS, choose_decoder
+    from metrics import BIO_2026_TO_OURS, DECODERS, choose_decoder
     from sign_language_segmentation.metrics import bio_labels_to_segments
-    from sign_language_segmentation.utils.bio import (BIO,
-                                                      create_bio_from_times)
 
     if isinstance(model, (str, Path)):
         checkpoint = Path(model)
@@ -285,36 +269,25 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
     else:
         stored = getattr(getattr(model, "decoder", None), "name", None)
     decoder = choose_decoder(decode, stored)
-    # upstream's ids to ours, the labels every decoder takes; UNK becomes O
-    to_ours = {BIO["O"]: 0, BIO["B"]: 1, BIO["I"]: 2}
-    velocity = tuple(getattr(model.hparams, "pose_dims", (50, 6)))[1] >= 6
     if not quiet:
-        print(f"velocity   {'on' if velocity else 'off'}")
+        print(f"velocity   {'on' if takes_velocity(model) else 'off'}")
         print(f"decoder    {decoder.name}")
 
-    if dataset == "youtube_25":
-        from datasets.youtube_sl25 import load as source
-        specs = list(source.clip_specs("dev"))[:clips]
-    else:
-        from datasets.public_dgs_corpus import load as source
-        specs = list(source.clip_specs_native("dev"))[:clips]
+    adapter = registry()[dataset]
+    options = adapter.options_from(argparse.Namespace(phrase=phrase))
+    specs = list(adapter.clip_specs("validation", **options))[:clips]
 
     records = []
     for spec in specs:
         with open(spec["pose_path"], "rb") as handle:
             pose = Pose.read(handle.read())
         try:
-            bios, total, times = predict_clip(model, pose, spec["fps"],
-                                              velocity, device)
+            bios, total, times = predict_clip(model, pose, spec["fps"], device)
         except Exception as error:
             print(f"  skipping {spec['id']}: {type(error).__name__}: {error}")
             continue
 
-        if dataset == "youtube_25":
-            spans = {"phrase": spec["sentences"], "sign": []}
-        else:
-            spans = source.sign_phrase_spans(spec["sentences"], phrase=phrase)
-
+        spans = spec["spans"]
         fps = spec["fps"]
         record = {"id": spec["id"], "fps": fps, "frames": total, "units": "seconds",
                   # kept for the detail view, which renders a skeleton when the
@@ -324,15 +297,14 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
                   "decode": decoder.name,
                   "gold": {}, "pred": {}, "pred_upstream": {}}
         for upstream, ours in LEVELS.items():
-            gold_ms = [{"start": s["start_time"] * 1000, "end": s["end_time"] * 1000}
-                       for s in spans.get(ours, [])]
-            gold = create_bio_from_times(gold_ms, times * 1000)
+            gold = gold_labels(spans.get(ours, []), times)
             # gold keeps upstream's own gold decoder, which splits at every B:
             # in gold, adjacent B frames mean adjacent one-frame segments
             record["gold"][ours] = _to_seconds(
                 [(s["start"], s["end"] + 1) for s in bio_labels_to_segments(
                     torch.from_numpy(gold.astype("int64")))], fps)
-            labels = [to_ours.get(int(value), 0) for value in bios[upstream]]
+            # upstream's ids to ours, the labels every decoder takes; UNK becomes O
+            labels = [BIO_2026_TO_OURS.get(int(value), 0) for value in bios[upstream]]
             record["pred"][ours] = _to_seconds(_spans(decoder, labels), fps)
             # the same labels as the shipped model is decoded: counted in the
             # summary below, and not drawn
@@ -359,19 +331,19 @@ def collect(model: "Path | object", dataset: str, clips: int, device: str,
 
 
 def main() -> None:
-    from metrics import decoder_names
+    from metrics import decoder_names, decoders_help
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="run directory name under dist/")
     parser.add_argument("--decode", default=None, choices=decoder_names(aliases=True),
-                        help="the decoder of the row 'ours'. Not given: the decoder "
-                             "kept in the checkpoint, else b-honouring. '2023' and "
-                             "'upstream' are the earlier names of b-honouring and "
-                             "b-ignoring. With --reuse the cached segments are "
-                             "drawn as they were decoded")
+                        help=f"the decoder of the row 'ours' ({decoders_help()}). Not "
+                             f"given: the decoder kept in the checkpoint, else "
+                             f"b-honouring. With --reuse the cached segments are "
+                             f"drawn as they were decoded")
     parser.add_argument("--datasets", default="youtube_25,dgs_corpus",
                         help="comma-separated validation datasets, one plot each, "
-                             f"among {', '.join(DATASETS)}")
+                             "among those whose adapter draws figures (`figures` in "
+                             "experiments/dataset_adapter.py); any other is refused")
     parser.add_argument("--clips", type=int, default=20,
                         help="clips per dataset")
     parser.add_argument("--which", default="best", choices=["best", "last"])
@@ -386,8 +358,8 @@ def main() -> None:
                         metavar="ROW=PATH",
                         help="benchmark prediction JSON to draw as a reference "
                              "row; repeatable, e.g. "
-                             "--reference ref_2023=benchmark/predictions/"
-                             "dgs_validation_2023_E4s-1.json")
+                             "--reference ref_2023=experiments/predictions/"
+                             "2023_E4s_tuned.json")
     parser.add_argument("--frames", type=int, default=1024,
                         help="window length of the detail view, in frames")
     parser.add_argument("--zoom-clips", type=int, default=4,
@@ -418,6 +390,8 @@ def main() -> None:
             else:
                 print(f"ignoring stale cache {cache} (pre-seconds format)")
         if records is None:
+            from experiments.checkpoints import newest_checkpoint
+
             checkpoint = newest_checkpoint(run_dir, args.which)
             records = collect(checkpoint, dataset, args.clips, args.device,
                               phrase=args.phrase, decode=args.decode)
@@ -600,34 +574,21 @@ def draw_keyframes(axis, items, start: float, end: float) -> None:
 
 
 def cue_texts(dataset: str, clip_id: str) -> list:
-    """Subtitle text with timings, for labelling gold spans.
+    """Subtitle text with timings, for labelling gold spans: `(start, end, text)`.
 
-    YouTube only. `datasets/youtube_sl25/load.py` deliberately drops the text
-    when caching cues — the model never sees it — so it is re-parsed here, for
-    one clip at a time, purely for the figure. The DGS loader carries no
-    German text at all, so its spans go unlabelled.
+    YouTube only. `datasets/youtube_sl25/load.py` keeps no text when it caches the
+    cues — the model never sees it — so the subtitle file of the clip is parsed
+    again here (`parse_vtt`), one clip at a time, purely for the figure. The DGS
+    loader carries no German text at all, so its spans go unlabelled.
     """
     if dataset != "youtube_25":
         return []
-    import re
-
     from datasets.youtube_sl25 import load as yt
 
     path = yt.video_index().get(clip_id, {}).get("subtitle")
     if not path:
         return []
-    out = []
-    for block in Path(path).read_text(errors="ignore").split("\n\n"):
-        match = yt._TIMESTAMP.search(block)
-        if not match:
-            continue
-        body = block[match.end():].strip()
-        if not body or re.match(r"^\s*[\[(♪]", body):
-            continue
-        out.append((yt._seconds(*match.groups()[:4]),
-                    yt._seconds(*match.groups()[4:]),
-                    " ".join(body.split())))
-    return out
+    return [(cue["start_time"], cue["end_time"], cue["text"]) for cue in yt.parse_vtt(path)]
 
 
 def pick_window(record, level: str, frames: int) -> tuple:
