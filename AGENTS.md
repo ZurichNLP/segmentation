@@ -52,6 +52,13 @@ and form your own view.
   request that records the run or the file lists the command in its description. The README
   says where the command is kept, and may name the commit and the environment in one
   sentence.
+- Records of an agent's work (plans, check logs, reviews, reports) go to
+  `claude_related/<branch>/`, beside the folder `output_dir` of the paths file, which
+  `python -m paths` shows. No code reads them, so they have no key. `output_dir` holds only
+  what the code writes.
+- Temporary files, those of pytest included, stay in `$TMPDIR`:
+  `pytest --basetemp="$(mktemp -d)" tests/`.
+- A git worktree goes in `.claude/worktrees/<branch>` of the main checkout, which git ignores.
 - How to install an environment goes in the environment file or in the Setup section of
   `segment-any-sign/README.md`, not in the README of a subfolder.
 - Before you add text to a README, check that the README already holds text of the same
