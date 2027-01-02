@@ -9,8 +9,8 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G
 #SBATCH --time=1-12:00:00
-#SBATCH --output=/scratch/%u/segment-any-sign/slurm/%x-%j.out
-#SBATCH --error=/scratch/%u/segment-any-sign/slurm/%x-%j.out
+#SBATCH --output=/shares/sigma.ebling.cl.uzh/%u/segment-any-sign/outputs/slurm/%x-%j.out
+#SBATCH --error=/shares/sigma.ebling.cl.uzh/%u/segment-any-sign/outputs/slurm/%x-%j.out
 #
 # Stage one: subtitle-supervised phrase pretraining on YouTube-SL-25.
 #
@@ -71,10 +71,9 @@
 # The --output directory must already exist: SLURM opens the log file before the
 # script runs, so no check below can report that it is missing. Create it once
 # with `python -m paths outputs.slurm`. SLURM cannot read the paths file, so the
-# folder is written above with %u, SLURM's pattern for the user name: it is
-# `outputs.slurm` as long as output_dir is /scratch/<user>/segment-any-sign in
-# the paths file. Keep the two the same: train.py prints a warning into the log
-# when the log is not in `outputs.slurm`.
+# folder is written above with %u, SLURM's pattern for the user name. Keep it the
+# same as `outputs.slurm`, which follows output_dir in the paths file: train.py
+# prints a warning into the log when the log is not in `outputs.slurm`.
 
 set -euo pipefail
 
@@ -105,8 +104,7 @@ PYTHON="$(command -v python)" \
     || die "${PYTHON} is not the python of the sas environment: activate it before sbatch"
 
 # every location this job reads or writes, checked as the code will check it
-# and printed; the output folders are created when missing, which also guards
-# against a wipe of scratch since the last job
+# and printed; the output folders are created when missing
 "$PYTHON" -m paths outputs.slurm outputs.dist outputs.cache outputs.wandb \
     data.youtube_sl25.root data.public_dgs_corpus.downloads \
     || die "a location this job needs cannot be used, see the message above"
