@@ -56,8 +56,7 @@ and form your own view.
   `claude_related/<branch>/`, beside the folder `output_dir` of the paths file, which
   `python -m paths` shows. No code reads them, so they have no key. `output_dir` holds only
   what the code writes.
-- Temporary files, those of pytest included, stay in `$TMPDIR`:
-  `pytest --basetemp="$(mktemp -d)" tests/`.
+- Temporary files stay in `$TMPDIR`, where pytest already writes.
 - A git worktree goes in `.claude/worktrees/<branch>` of the main checkout, which git ignores.
 - How to install an environment goes in the environment file or in the Setup section of
   `segment-any-sign/README.md`, not in the README of a subfolder.
