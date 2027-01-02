@@ -14,16 +14,17 @@
 # Every location is an absolute path. A location is checked when code uses
 # it, not before. `python -m paths` shows the file in use and each location.
 
-output_dir: /scratch/${user}/segment-any-sign
+# This folder is also written in the two lines #SBATCH --output and --error of
+# experiments/pretrain_youtube.slurm, because SLURM cannot read this file. When
+# you change it here, change it there too.
+output_dir: /shares/sigma.ebling.cl.uzh/${user}/segment-any-sign/outputs
 
 outputs:
   cache: ${output_dir}/cache
   dist: ${output_dir}/dist
   # Weights & Biases makes its own `wandb` folder inside this one.
   wandb: ${output_dir}/wandb
-  # SLURM takes its log folder from the #SBATCH --output line of
-  # experiments/pretrain_youtube.slurm, which cannot read this file. The two
-  # agree as long as output_dir is /scratch/${user}/segment-any-sign.
+  # Must be the folder of the #SBATCH lines: see output_dir above.
   slurm: ${output_dir}/slurm
 
 data:
